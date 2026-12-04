@@ -69,3 +69,30 @@ test('statement issue and reconciliation are simulated, exact and nonduplicating
  assert.equal(c.get(2,g(2),ref,'candidate').case.statement,undefined);
  s.remove(2,g(2));assert.equal(s.db.prepare('SELECT count(*) AS n FROM commercial_statements').get().n,0);
 }));
+
+test('financial dashboard is scoped to authorized companies and separates pending and settled simulations',()=>fixture(({s,a,g,ref,hire})=>{
+ const c=a.commercial;assert.equal(c.summary(2,g(2),'candidate'),null);assert.equal(c.summary(3,g(3),'company').amounts.reviewed,0);
+ c.quote(1,g(1),ref,'core',true);hire();c.confirm(2,g(2),ref,1,'joined',true);c.review(5,g(5),ref,2,'review',true);
+ assert.equal(c.summary(1,g(1),'company').amounts.reviewed,699900);assert.equal(c.summary(1,g(1),'company').amounts.issued,0);
+ c.issueStatement(5,g(5),ref,3,true);assert.equal(c.summary(1,g(1),'company').amounts.issued,699900);
+ c.settleStatement(5,g(5),ref,1,699900,'SIM-FINANCE-001',true);const d=c.summary(5,g(5),'admin');
+ assert.equal(d.amounts.issued,0);assert.equal(d.amounts.settled,699900);assert.equal(d.statements.settled,1);
+ assert.equal(c.summary(3,g(3),'company').amounts.settled,0);
+ s.remove(2,g(2));assert.equal(c.summary(5,g(5),'admin').amounts.settled,0);
+}));
+test('audit records only successful transitions, excludes candidates and erases with pilot case',()=>fixture(({s,a,g,ref,hire})=>{
+ const c=a.commercial;c.quote(1,g(1),ref,'basic',true);c.quote(1,g(1),ref,'basic',true);hire();c.confirm(2,g(2),ref,1,'joined',true);c.review(5,g(5),ref,2,'review',true);
+ c.requestGuarantee(1,g(1),ref,3,'left',true);c.decideGuarantee(5,g(5),ref,1,'approved',true);
+ c.issueStatement(5,g(5),ref,3,true);c.voidStatement(5,g(5),ref,1,true);
+ const events=c.history(1,g(1),ref,'company').events;assert.equal(events.length,7);
+ assert.deepEqual(events.filter(x=>x.category==='case').map(x=>x.status),['quoted','confirmed','reviewed']);
+ assert.equal(c.history(3,g(3),ref,'company'),null);assert.equal(c.history(2,g(2),ref,'candidate'),null);
+ assert.equal(c.history(5,g(5),ref,'admin').events.length,7);
+ s.remove(2,g(2));assert.equal(s.db.prepare('SELECT count(*) AS n FROM commercial_events').get().n,0);
+}));
+test('reconciliation diagnostic is admin-only and detects inconsistent simulated statement amounts',()=>fixture(({s,a,g,ref,hire})=>{
+ const c=a.commercial;c.quote(1,g(1),ref,'premium',true);hire();c.confirm(2,g(2),ref,1,'joined',true);c.review(5,g(5),ref,2,'review',true);c.issueStatement(5,g(5),ref,3,true);
+ assert.equal(c.reconciliation(1,g(1),'company'),null);assert.deepEqual(c.reconciliation(5,g(5),'admin').issues,[]);
+ s.db.prepare('UPDATE commercial_statements SET amount=amount-1 WHERE ref=?').run(ref);
+ const d=c.reconciliation(5,g(5),'admin');assert.equal(d.checked,1);assert.equal(d.totalIssues,1);assert.deepEqual(d.issues,[{ref,flags:['amount_mismatch']}]);
+}));
