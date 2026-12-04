@@ -9,7 +9,7 @@ export function appUrl(value){
 export function loadLocalEnv(file='.env',target=process.env){
  if((statSync(file).mode&0o077)!==0)throw Error('Archivo .env no privado');
  const parsed=parseEnv(readFileSync(file,'utf8'));
- for(const k of ['BOT_TOKEN','APP_URL','PORT','DATA_DIR','ADMIN_IDS','PILOT_IDS','EXPECTED_BOT_USERNAME','OLLAMA_URL','OLLAMA_MODEL','AI_ENABLED','CV_ANALYSIS_ENABLED']){
+ for(const k of ['BOT_TOKEN','APP_URL','PORT','DATA_DIR','ADMIN_IDS','PILOT_IDS','EXPECTED_BOT_USERNAME','OLLAMA_URL','OLLAMA_MODEL','AI_ENABLED','CV_ANALYSIS_ENABLED','AUTO_APPLY_ENABLED']){
   if(Object.hasOwn(parsed,k))target[k]=parsed[k];else delete target[k];
  }
  return target;

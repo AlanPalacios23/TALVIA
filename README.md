@@ -61,3 +61,6 @@ El bot solicita video MP4 ficticio de 45–60 s y hasta 15 MiB mediante /video. 
 
 ## v0.6.7 — Memoria profesional y conversación
 Preguntas guiadas, respuestas explícitas, confirmación y revisión de perfil. Campos privados de habilidades blandas, idiomas y disponibilidad. /consulta usa Ollama local opcionalmente para clasificar consultas de lectura. Ver docs/RELEASE-067.md y docs/ROADMAP.md.
+
+## v0.6.8 — Postulaciones autónomas autorizadas
+Agente interno con autorización de 7 días, máximo 1–5 por 24 horas, criterios estrictos, historial anti-duplicados y cola de avisos. Activación únicamente por chat, con confirmación explícita y AUTO_APPLY_ENABLED=true. Ver docs/RELEASE-068.md.

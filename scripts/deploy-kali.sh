@@ -9,7 +9,7 @@ old="${1:-}"; target="${2:-}"
 [[ "$(git rev-parse HEAD)" == "$target" && -z "$(git status --porcelain)" ]] || { echo "HEAD no coincide o hay cambios locales";exit 1; }
 git cat-file -e "$old^{commit}"
 git merge-base --is-ancestor "$old" "$target"
-node --input-type=module -e 'import {loadLocalEnv,appUrl} from "./config.mjs";loadLocalEnv();appUrl(process.env.APP_URL);if(process.env.AI_ENABLED==="true")throw Error("desactiva IA antes de actualizar");'
+node --input-type=module -e 'import {loadLocalEnv,appUrl} from "./config.mjs";loadLocalEnv();appUrl(process.env.APP_URL);if(process.env.AI_ENABLED==="true"||process.env.AUTO_APPLY_ENABLED==="true")throw Error("desactiva IA y automatización antes de actualizar");'
 npm test
 backup_output=$(npm run backup)
 printf '%s\n' "$backup_output"
