@@ -79,3 +79,6 @@ OPEN_REGISTRATION=true permite registro autónomo con Telegram firmado sin PILOT
 
 ## v0.7.5 — Centro de reclutamiento y operaciones
 Bandeja empresarial consolidada por etapa, métricas agregadas de operación, expedientes autorizados y recordatorios de entrevistas. Ver docs/RELEASE-075.md.
+
+## v0.7.6 — TALVIA 360
+Constancias PDF ficticias, revisión interna por administrador y autorización granular de campos y títulos de constancias por candidatura. Ver docs/RELEASE-076.md.

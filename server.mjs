@@ -35,8 +35,8 @@ const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAl
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
  res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');
  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'self'");
- if(req.method==='GET'&&path==='/health')return reply(res,200,{ok:true,version:'0.7.5'});
- if(req.method==='GET'&&path==='/ready'){try{store.ready();return reply(res,200,{ready:true,version:'0.7.5'});}catch{return reply(res,503,{ready:false});}}
+ if(req.method==='GET'&&path==='/health')return reply(res,200,{ok:true,version:'0.7.6'});
+ if(req.method==='GET'&&path==='/ready'){try{store.ready();return reply(res,200,{ready:true,version:'0.7.6'});}catch{return reply(res,503,{ready:false});}}
  if(req.method==='GET'&&files.has(path)){const [name,type]=files.get(path);const content=await readFile(new URL('./public/'+name,import.meta.url));res.writeHead(200,{'content-type':type+'; charset=utf-8','cache-control':'no-store'});return res.end(content);}
  if(!path.startsWith('/api/'))return reply(res,404,{error:'No encontrado'});
  let user;try{user=verifyInitData(req.headers['x-telegram-init-data'],token);}catch{return reply(res,401,{error:'Abre la Mini App desde Telegram o vuelve a abrirla.'});}
@@ -61,7 +61,19 @@ const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAl
   if(videoDownloads>=2)return reply(res,503,{error:'Video temporalmente ocupado'});
   videoDownloads++;try{const bytes=await downloadVideo(token,v);if(resolve()?.version!==v.version)return reply(res,404,{error:'Video retirado'});res.writeHead(200,{'content-type':'video/mp4','content-length':bytes.length,'cache-control':'private, no-store','content-disposition':'inline'});return res.end(bytes);}catch{return reply(res,503,{error:'No se pudo cargar el video'});}finally{videoDownloads--;}
  }
+ if(path==='/api/dossier'||path.startsWith('/api/dossier/')){
+  if(role!=='candidate')return reply(res,403,{error:'Sin permisos'});
+  if(path==='/api/dossier'&&req.method==='GET')return reply(res,200,agent.dossier.options(id,current.generation));
+  if(req.headers['x-talvia-account']!==current.generation)return reply(res,409,{error:'Actualiza tu cuenta'});
+  const m=path.match(/^\/api\/dossier\/(share|document)\/([a-f0-9-]{36})$/);
+  if(m){const p=await body(req);const ok=m[1]==='share'&&req.method==='PUT'?agent.dossier.share(id,current.generation,m[2],p):m[1]==='document'&&req.method==='DELETE'&&Number.isSafeInteger(p.revision)?agent.dossier.remove(id,current.generation,m[2],p.revision):false;return reply(res,ok?200:409,ok?{ok:true}:{error:'Documento, autorización o perfil modificado'});}
+  return reply(res,404,{error:'No encontrado'});
+ }
+ if(path==='/api/admin/documents'&&req.method==='GET'){if(!admin)return reply(res,403,{error:'Sin permisos'});return reply(res,200,agent.dossier.queue(id,current.generation,new URL(req.url,'http://localhost').searchParams.get('after')||''));}
+ if(path==='/api/admin/document-review'&&req.method==='POST'){if(!admin)return reply(res,403,{error:'Sin permisos'});if(req.headers['x-talvia-account']!==current.generation)return reply(res,409,{error:'Actualiza tu cuenta'});const p=await body(req);return reply(res,agent.dossier.review(id,current.generation,p.ref,p.revision,p.status,p.reason)?200:409,{ok:true});}
  if(path.startsWith('/api/agent')){
+  if(req.method==='GET'&&path.startsWith('/api/agent/dossier/')){if(role!=='company')return reply(res,403,{error:'Sin permisos'});const ref=path.split('/').at(-1);if(!/^[a-f0-9-]{36}$/.test(ref))return reply(res,400,{error:'Candidatura inválida'});const data=agent.dossier.company(id,current.generation,ref);return data?reply(res,200,data):reply(res,404,{error:'Candidatura no disponible'});}
+
   if(req.method==='GET'&&path==='/api/agent/pipeline'){if(role!=='company')return reply(res,403,{error:'Sin permisos'});const q=new URL(req.url,'http://localhost').searchParams;const result=agent.operations.company(id,current.generation,{after:q.get('after')||'',stage:q.get('stage')||''});return result?reply(res,200,result):reply(res,403,{error:'Empresa no aprobada'});}
   if(req.method==='GET'&&path.startsWith('/api/agent/record/')){if(role!=='company')return reply(res,403,{error:'Sin permisos'});const ref=path.split('/').at(-1);if(!/^[a-f0-9-]{36}$/.test(ref))return reply(res,400,{error:'Candidatura inválida'});const d=agent.followup.detail(id,current.generation,ref,'company');if(!d)return reply(res,404,{error:'Candidatura no disponible'});const row=store.db.prepare('SELECT s.ref,s.job,s.profile,s.created FROM agent_submissions s WHERE s.ref=?').get(ref);return row?reply(res,200,{ref:row.ref,job:row.job,profile:JSON.parse(row.profile),created:row.created,followup:agent.followup.summary(row.ref,row.created),hasVideo:!!presentation.companyVideo(id,current.generation,ref)}):reply(res,404,{error:'Candidatura no disponible'});}
 

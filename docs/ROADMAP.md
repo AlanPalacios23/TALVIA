@@ -6,11 +6,11 @@ Mantener Mi perfil y Ayuda para candidato; chat como interfaz de búsqueda y rec
 | 0.6.8 | Búsqueda periódica y postulaciones bajo autorización revocable, límites explícitos y registro | Código piloto |
 | 0.6.9 | Seguimiento, notificaciones y estados | Código piloto |
 | 0.7.0 | CV editable y exportación PDF | Código piloto |
-| 0.7.1 | Certificaciones y referencias declaradas en perfil; verificación externa pendiente | Parcial |
+| 0.7.1 | Certificaciones declaradas y revisión documental interna en 0.7.6; verificación externa pendiente | Parcial |
 | 0.7.2 | Ejercicios escritos breves por candidatura, revisión humana | Código piloto |
 | 0.7.3 | Propuesta de horario, confirmación y cancelación internas | Código piloto |
 | 0.8.0 | Voz local, consentimiento, transcripción, resumen y revisión | Pendiente |
-| 0.8.1 | Expediente TALVIA 360 con autorización granular | Pendiente |
+| 0.8.1 | TALVIA 360: datos adicionales y constancias con autorización granular en 0.7.6; entrevista por voz y verificación externa pendientes | Parcial |
 | 0.8.2 | ATS empresarial: bandeja consolidada, filtros y métricas en 0.7.5; contratación y seguimiento posterior pendientes | Parcial |
 | 0.9.0 | Seguridad, migración PostgreSQL/Redis cuando proceda, pruebas reales, operación y recuperación | Pendiente |
 | 1.0.0 | Lanzamiento comercial, términos y facturación | Pendiente |
