@@ -97,3 +97,6 @@ Contexto 2048, máximo 96 tokens de conversación, 64 de ayuda, retención 30 s 
 
 ## v0.7.11 — Respuestas contextuales completas
 Presupuesto de 128 tokens en consulta inicial y 160 con contexto previo; instrucciones de respuesta breve, rechazo de salida truncada intacto. Validar con modelo real desde worktree temporal antes de actualizar procesos. IA sigue apagada hasta PASS completo. Ver docs/RELEASE-0711.md.
+
+## v0.7.12 — Orientación contextual directa
+Seguimientos profesionales inequívocos con contexto reciente pasan a generación breve en texto, sin clasificación JSON; consultas de cuenta y ambigüedades conservan el clasificador. Validación real aislada antes de desplegar; IA permanece apagada hasta PASS.
