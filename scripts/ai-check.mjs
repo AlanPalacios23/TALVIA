@@ -8,7 +8,7 @@ try{
  const live={...settings,enabled:true};
  await check('Ollama local y modelo disponible: '+settings.model,async()=>{if(!(await listModels(settings)).includes(settings.model))throw Error('Modelo no instalado');});
  if(process.argv.includes('--generate')){
-  console.log('Límite por inferencia: '+CPU_INFERENCE.timeoutMs/1000+' s; contexto '+CPU_INFERENCE.numCtx+'; máximo '+CPU_INFERENCE.conversationTokens+' tokens.');
+  console.log('Límite por inferencia: '+CPU_INFERENCE.timeoutMs/1000+' s; contexto '+CPU_INFERENCE.numCtx+'; máximo '+CPU_INFERENCE.conversationTokens+' tokens; seguimiento '+CPU_INFERENCE.followupTokens+' tokens.');
   await check('generación de ayuda',()=>assist('ayuda',{settings:live}));
   await check('interpretación de búsqueda natural',async()=>{const v=await classifyRequest('Quisiera encontrar empleo de programación',{settings:live});if(v.intent!=='search'||!v.query.trim())throw Error('Clasificación inesperada');});
   const generated=await check('orientación generativa',async()=>{const v=await classifyRequest('Dame un consejo general para preparar una entrevista profesional',{settings:live,context:{recent:[],missing:['experience']}});if(v.intent!=='coach'||!v.answer)throw Error('Orientación generativa no disponible');return v;});

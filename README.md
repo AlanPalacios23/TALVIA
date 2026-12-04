@@ -94,3 +94,6 @@ Orientación generativa de empleo, memoria temporal de hasta dos intercambios y 
 
 ## v0.7.10 — Perfil de inferencia CPU
 Contexto 2048, máximo 96 tokens de conversación, 64 de ayuda, retención 30 s y límite 150 s. `npm run ai:check -- --generate --model=llama3.2:1b` prueba un modelo instalado sin cambiar .env; usar el modelo definitivo solo si pasan las cinco verificaciones de generación. Comando exacto completar perfil usa preguntas dinámicas del backend sin inferencia. Beta ficticia, IA apagada hasta validación real. No altera Ollama compartido.
+
+## v0.7.11 — Respuestas contextuales completas
+Presupuesto de 128 tokens en consulta inicial y 160 con contexto previo; instrucciones de respuesta breve, rechazo de salida truncada intacto. Validar con modelo real desde worktree temporal antes de actualizar procesos. IA sigue apagada hasta PASS completo. Ver docs/RELEASE-0711.md.
