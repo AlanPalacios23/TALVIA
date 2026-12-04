@@ -72,3 +72,12 @@ test('interrupting coaching restores reviewed transcript without delivering stal
  assert.equal(interrupted.state,'review');assert.equal(interrupted.transcript,review.transcript);
  finish('Stale advice');await tick();assert.equal(v.get(1,'g',s.id).answer,'');
 });
+
+test('coaching text becomes available before audio and survives synthesis interruption',async()=>{
+ let finish;const v=setup({speakAdvice:async()=>new Promise(r=>finish=r)});const s=v.start(1,'g',true);
+ v.upload(1,'g',s.id,0,audio,'ogg');await tick();const x=v.get(1,'g',s.id);
+ v.review(1,'g',s.id,x.revision,x.transcript,true);await tick();
+ const y=v.get(1,'g',s.id);assert.equal(y.state,'synthesizing');assert.ok(y.answer);assert.equal(y.hasAudio,false);assert.equal(y.transcript,'');
+ const z=v.interrupt(1,'g',s.id,y.revision);assert.equal(z.state,'answered');assert.equal(z.answer,y.answer);
+ finish(audio);await tick();assert.equal(v.get(1,'g',s.id).hasAudio,false);
+});
