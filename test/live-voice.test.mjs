@@ -97,3 +97,13 @@ test('interrupted progressive synthesis clears all previously generated parts',a
  const y=v.get(1,'g',s.id);assert.equal(y.parts,1);const z=v.interrupt(1,'g',s.id,y.revision);assert.equal(z.parts,0);assert.ok(z.answer);
  finish(audio);await tick();assert.equal(v.part(1,'g',s.id,0,y.partVersion),null);
 });
+
+test('model progress does not expose raw tokens and canceled generation discards its result',async()=>{
+ let finish,progress;const v=setup({coach:async(_,text,opts)=>{assert.equal(opts.stream,true);progress=opts.onProgress;return new Promise(r=>finish=r);}});
+ const s=v.start(1,'g',true);v.upload(1,'g',s.id,0,audio,'ogg');await tick();const review=v.get(1,'g',s.id);
+ v.review(1,'g',s.id,review.revision,review.transcript,true);const thinking=v.get(1,'g',s.id);assert.equal(thinking.generating,false);
+ progress({characters:10});const generating=v.get(1,'g',s.id);assert.equal(generating.generating,true);assert.equal(generating.answer,'');assert.ok(generating.revision>thinking.revision);
+ const canceled=v.interrupt(1,'g',s.id,generating.revision);assert.equal(canceled.generating,false);assert.equal(canceled.state,'review');
+ progress({characters:40});finish('Describe el resultado.');await tick();
+ assert.equal(v.get(1,'g',s.id).answer,'');assert.equal(v.get(1,'g',s.id).generating,false);
+});
