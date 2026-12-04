@@ -1,0 +1,70 @@
+import {randomBytes} from 'node:crypto';
+import {isPilot,PRIVACY_VERSION} from './core.mjs';
+import {roleFor} from './roles.mjs';
+import {normalizeSearch} from './jobs.mjs';
+import {cleanPreferences,explainOpportunity} from './agent.mjs';
+const TTL=15*60*1000;
+const labels={name:'Nombre',headline:'Puesto',city:'Ciudad',education:'Estudios',experience:'Experiencia',skills:'Habilidades'};
+export function intent(text){
+ const t=normalizeSearch(text);
+ if(/^\/vacantes(?:\s|$)/.test(t))return {type:'search',query:text.trim().slice(9).trim()};
+ const m=t.match(/^(?:buscame|busca|buscar|encuentra|muestrame|quiero ver|quiero buscar|hay)\s+(?:me\s+)?(?:vacantes|empleos|trabajo|oportunidades)(?:\s+(?:de|para|en)\s+(.+?))?[?!.]*$/);
+ if(m)return {type:'search',query:m[1]||''};
+ if(['/preferencias','mis preferencias','configurar preferencias','cambiar preferencias'].includes(t))return {type:'preferences'};
+ if(['/postulaciones','mis postulaciones','mis candidaturas','como van mis postulaciones'].includes(t))return {type:'history'};
+ if(['/mas','mas vacantes','ver mas'].includes(t))return {type:'more'};
+ if(['/cancelar','cancelar'].includes(t))return {type:'cancel'};
+ if(['/completar','completar perfil','completa mi perfil'].includes(t))return {type:'profile'};
+ const action=t.match(/^\/?(postular|confirmar|retirar)\s+([a-z0-9]+)$/);if(action)return {type:action[1],value:action[2]};
+ return null;
+}
+export function openCandidateChat(db,store,jobs,agent,{clock=Date.now}={}){
+ db.exec("CREATE TABLE IF NOT EXISTS candidate_chat(id TEXT PRIMARY KEY,generation TEXT NOT NULL,data TEXT NOT NULL,expires INTEGER NOT NULL); CREATE TRIGGER IF NOT EXISTS talvia_delete_candidate_chat AFTER DELETE ON users BEGIN DELETE FROM candidate_chat WHERE id=OLD.id; END;");
+ function account(id){const u=store.get(id);return isPilot(id)&&u?.consent===PRIVACY_VERSION&&roleFor(id,u)==='candidate'?u:null;}
+ function state(id,u){const r=db.prepare('SELECT data,expires FROM candidate_chat WHERE id=? AND generation=?').get(String(id),u.generation);return r&&r.expires>clock()?JSON.parse(r.data):null;}
+ function save(id,u,s){if(account(id)?.generation!==u.generation)return false;db.prepare('INSERT INTO candidate_chat(id,generation,data,expires) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET generation=excluded.generation,data=excluded.data,expires=excluded.expires').run(String(id),u.generation,JSON.stringify(s),clock()+TTL);return true;}
+ function clear(id,u){db.prepare('DELETE FROM candidate_chat WHERE id=? AND generation=?').run(String(id),u.generation);}
+ const questions=['¿Qué puestos o habilidades buscas? Escríbelos separados por comas, o escribe «cualquiera».','¿En qué ciudad buscas empleo? Escribe «cualquiera» para no limitar la ubicación.','¿Qué modalidad prefieres? Presencial, Remoto, Híbrido o cualquiera.','¿Cuál es tu salario mínimo mensual en MXN? Escribe solo el número, o 0 para no filtrar.'];
+ function textProfile(p){return Object.keys(labels).map(k=>labels[k]+': '+(p[k]||'No indicado')).join('\n');}
+ async function search(id,u,send,query='',after=''){
+  if(query.length>120)return send(id,'Escribe un puesto o palabra clave de hasta 120 caracteres.');
+  const prefs=agent.preferences(id,u.generation);const filters={...prefs,terms:query||prefs.terms};let page=jobs.list(id,u.generation,after),items=[];
+  for(let i=0;i<5;i++){items=page.items.map(j=>({...j,...explainOpportunity(j,filters,u.profile)})).filter(j=>j.matchesPreferences);if(items.length||!page.next||i===4)break;page=jobs.list(id,u.generation,page.next);}
+  // Show all matches on the scanned page in bounded individual messages. A result number is valid only for this session.
+  const result=items.slice(0,10);const remaining=items.length>10;const next=remaining?result.at(-1).id:page.next;
+  save(id,u,{kind:'results',query,next,items:result.map(j=>({id:j.id,revision:j.revision,title:j.title,company:j.company}))});
+  if(!result.length)return send(id,next?'No encontré coincidencias en estas páginas. Escribe «más vacantes» para continuar.':'No encontré vacantes internas con esos criterios. Puedes cambiar tus preferencias con /preferencias.');
+  await send(id,'Encontré estas oportunidades ficticias en TALVIA. Escribe «postular 1» (o el número correspondiente) para revisar el envío. No enviaré nada sin tu autorización.');
+  for(const [i,j] of result.entries())await send(id,[(i+1)+'. '+j.title,j.company+' · '+j.city+' · '+j.modality,j.salary||'Salario no publicado',j.description.slice(0,1000),...j.reasons,...j.questions].filter(Boolean).join('\n').slice(0,3500));
+  if(next)await send(id,'Escribe «más vacantes» para seguir buscando.');
+ }
+ return {async handle(id,text,send){
+  const u=account(id);if(!u||typeof text!=='string'||!text.trim())return false;const cmd=intent(text),s=state(id,u),t=text.trim();
+  if(cmd?.type==='cancel'){clear(id,u);await send(id,'Conversación de trabajo cancelada. No se ha enviado ninguna candidatura pendiente.');return true;}
+  if(cmd?.type==='preferences'){save(id,u,{kind:'preferences',step:0,data:{}});await send(id,questions[0]);return true;}
+  if(cmd?.type==='search'){await search(id,u,send,cmd.query);return true;}
+  if(cmd?.type==='more'){if(s?.kind==='results'&&s.next)await search(id,u,send,s.query,s.next);else await send(id,'No hay más resultados de esta búsqueda. Escribe «búscame vacantes».');return true;}
+  if(cmd?.type==='profile'){const missing=agent.shortlist(id,u.generation).questions;await send(id,missing.length?missing.map(q=>q.text).join('\n')+'\nCompleta o corrige tus respuestas en Mi perfil. No modificaré tus datos sin autorización.':'Tus campos profesionales principales están completos. Puedes revisar tu perfil.');return true;}
+  if(cmd?.type==='history'){const rows=agent.own(id,u.generation).slice(0,20);save(id,u,{kind:'history',items:rows.map(r=>r.ref)});await send(id,rows.length?rows.map((r,i)=>(i+1)+'. '+r.title+' — '+(r.status==='sent'?'Enviada':'Vacante no disponible')).join('\n').slice(0,3500)+'\nEscribe «retirar 1» para retirar la correspondiente.':'Todavía no has enviado candidaturas.');return true;}
+  if(cmd?.type==='retirar'){const ref=s?.kind==='history'&&s.items[Number(cmd.value)-1];if(!ref){await send(id,'Consulta primero «mis postulaciones».');return true;}const code=randomBytes(4).toString('hex');save(id,u,{kind:'withdraw',ref,code});await send(id,'Para retirar el acceso futuro de la empresa, escribe /confirmar '+code+'.');return true;}
+  if(cmd?.type==='postular'){const selected=s?.kind==='results'&&s.items[Number(cmd.value)-1];if(!selected){await send(id,'Primero escribe «búscame vacantes» y elige un número de los resultados.');return true;}if(!u.profile.name||!u.profile.headline){await send(id,'Completa tu nombre y puesto en Mi perfil antes de postularte.');return true;}
+   const code=randomBytes(4).toString('hex');clear(id,u);
+   const preview=textProfile(u.profile);
+   await send(id,'Revisa los datos ficticios que compartirías con '+selected.company+' para '+selected.title+'. No se comparte tu contacto, CV ni ID de Telegram.');
+   for(let i=0;i<preview.length;i+=3000)await send(id,preview.slice(i,i+3000));
+   save(id,u,{kind:'confirm',code,job:selected.id,jobRevision:selected.revision,profileRevision:u.revisions.profile});
+   await send(id,'Si autorizas el envío de estos datos, escribe /confirmar '+code+'. Para cancelar, escribe /cancelar. La autorización caduca en 15 minutos.');return true;
+  }
+  if(cmd?.type==='confirmar'){if(!s||!['confirm','withdraw'].includes(s.kind)||s.code!==cmd.value){await send(id,'Confirmación no válida o vencida. Vuelve a iniciar la acción.');return true;}clear(id,u);
+   if(s.kind==='withdraw'){const ok=agent.withdraw(id,u.generation,s.ref);await send(id,ok?'Candidatura retirada. No podemos borrar copias que la empresa ya haya guardado.':'No se pudo retirar la candidatura.');return true;}
+   const ref=agent.submit(id,u.generation,s.job,s.jobRevision,s.profileRevision,true);await send(id,ref?'Candidatura enviada al espacio empresarial de TALVIA. Escribe «mis postulaciones» para consultarla.':'No se envió: la vacante o el perfil cambió, o ya no está disponible. Busca nuevamente.');return true;
+  }
+  if(s?.kind==='preferences'&&!t.startsWith('/')){
+   const d=s.data,n=normalizeSearch(t);
+   try{if(s.step===0)d.terms=n==='cualquiera'?'':t;else if(s.step===1)d.city=n==='cualquiera'?'':t;else if(s.step===2){const mode={presencial:'Presencial',remoto:'Remoto',hibrido:'Híbrido',cualquiera:''};if(!Object.hasOwn(mode,n))throw Error();d.modality=mode[n];}else {if(!/^\d{1,8}$/.test(t))throw Error();d.minSalary=Number(t);}
+   cleanPreferences({terms:'',city:'',modality:'',minSalary:0,...d});}catch{await send(id,'Respuesta no válida. '+questions[s.step]);return true;}
+   if(s.step<3){save(id,u,{kind:'preferences',step:s.step+1,data:d});await send(id,questions[s.step+1]);}else{const ok=agent.save(id,u.generation,d);clear(id,u);await send(id,ok?'Preferencias guardadas. Escribe «búscame vacantes» para iniciar.':'No se guardaron las preferencias. Vuelve a intentarlo.');}return true;
+  }
+  return false;
+ }};
+}

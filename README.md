@@ -52,3 +52,6 @@ Filtros por texto, ciudad y modalidad con normalización de acentos; edición de
 
 ## v0.6.2 — Agente personal (piloto)
 Preferencias persistentes, comparación explicable de oportunidades, preguntas por campos faltantes y envío manual autorizado de candidatura ficticia. No hay ranking de candidatos, decisiones automáticas de selección ni envíos autónomos. Ver docs/RELEASE-062.md.
+
+## v0.6.3 — Chat primero
+Candidatos solo ven Mi perfil y Ayuda. Búsqueda, preferencias, preguntas de perfil y candidaturas se operan por chat privado del bot. Empresa mantiene Vacantes y bandeja. Ver docs/RELEASE-063.md.
