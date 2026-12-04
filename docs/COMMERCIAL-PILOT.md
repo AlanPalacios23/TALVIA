@@ -24,3 +24,12 @@ Administración puede emitir un único comprobante no fiscal por caso revisado. 
 
 ## Próxima puerta de salida
 Definir formalmente los planes y precios, condiciones de servicio y garantías, identificación empresarial, obligaciones fiscales y revisión jurídica. Integrar después un proveedor de facturación y una pasarela exclusivamente en sandbox, con pruebas de idempotencia, firma de webhooks, importes, moneda, cancelaciones y conciliación verificable. No activar cobros reales ni presentar documentos de simulación como facturas.
+
+
+## Centro financiero y auditoría del piloto
+El panel distingue valor de casos validados, comprobantes pendientes, conciliados y anulados, y solicitudes de reemplazo. Los importes se calculan en centavos sobre casos conservados y actualmente autorizados; no son ingresos, saldos ni cuentas por cobrar reales. El historial registra transiciones exitosas mediante triggers en la misma transacción desde la instalación de esta extensión; no reconstruye eventos anteriores ni es un registro contable inmutable. El diagnóstico administrativo detecta diferencias de importe, estado y referencia y devuelve hasta 100 inconsistencias. No corrige datos ni confirma pagos externos. El borrado de un caso también borra su historial piloto. Pendiente optimización y pruebas de carga.
+
+## Preparación de pasarela de prueba
+payment-test-verifier.mjs es un adaptador aislado para fixtures de eventos snapshot de Stripe Checkout de prueba. Verifica HMAC v1 sobre bytes originales, tolerancia de cinco minutos, coincidencia de sesión y comprobante SIM, livemode=false, pago completo en MXN por importe exacto y estado paid. Solo devuelve identificadores mínimos. Referencias: https://docs.stripe.com/webhooks y https://docs.stripe.com/api/checkout/sessions/object.
+
+No existe endpoint público, llamada a Stripe, sesión de Checkout ni cuenta conectada. El adaptador no persiste eventos ni concilia automáticamente. Stripe es una opción técnica propuesta, no proveedor definitivo. Antes de habilitar sandbox, confirmar proveedor, registrar sesiones esperadas de forma durable, integrar el verificador oficial o contrastar este adaptador con él, implementar inbox transaccional y deduplicación por evento y pago, revisar cancelaciones y privacidad, y ejecutar pruebas reales en sandbox con datos ficticios. Mantener bloqueado todo modo live.
