@@ -1,4 +1,6 @@
 import http from 'node:http';
+import {createLiveVoice,liveEnabled,LIVE_NOTICE} from './live-voice.mjs';
+import {MAX_VOICE} from './voice-practice.mjs';
 import {readFile} from 'node:fs/promises';
 import {verifyInitData,isAdmin,isPilot,registrationOpen,cleanProfile,cleanCompany,PRIVACY_VERSION} from './core.mjs';
 import {openStore} from './store.mjs';
@@ -14,6 +16,13 @@ const token=process.env.BOT_TOKEN;if(!token)throw Error('Falta BOT_TOKEN');
 const store=openStore(),jobs=openJobs(store.db),agent=openAgent(store.db,jobs),presentation=openPresentation(store.db),notifications=openNotifications(store.db),take=createLimiter(),stats=metrics();const newRegistrationQuota=createLimiter({limit:30,windowMs:60000,maxKeys:1});
 const files=new Map([['/',['index.html','text/html']],['/app.js',['app.js','text/javascript']],['/style.css',['style.css','text/css']]]);
 const MAX_BODY=24000;let videoDownloads=0;
+const live=createLiveVoice({eligible:(id,g)=>{const u=store.get(id);return !!(u&&u.generation===g&&u.consent===PRIVACY_VERSION&&isPilot(id)&&roleFor(id,u)==='candidate');}});
+const liveTimer=setInterval(()=>live.prune(),30000);liveTimer.unref();
+async function audioBody(req){
+ if(Number(req.headers['content-length'])>MAX_VOICE){req.resume();throw fail(413,'Audio demasiado grande');}
+ return new Promise((resolve,reject)=>{let chunks=[],size=0,done=false;const timer=setTimeout(()=>finish(fail(408,'Tiempo de carga agotado')),10000);timer.unref();function finish(err){if(done)return;done=true;clearTimeout(timer);const b=err?null:Buffer.concat(chunks);chunks=[];if(err)reject(err);else resolve(b);}req.on('data',x=>{if(done)return;size+=x.length;if(size>MAX_VOICE){finish(fail(413,'Audio demasiado grande'));return;}chunks.push(x);});req.on('end',()=>finish());req.on('error',()=>finish(fail(400,'Audio interrumpido')));req.on('aborted',()=>finish(fail(400,'Audio interrumpido')));});
+}
+
 function expected(req,current,k){const generation=req.headers['x-talvia-account'];const raw=req.headers['x-talvia-revision'];if(typeof generation!=='string'||generation!==current?.generation||typeof raw!=='string'||!/^\d{1,15}$/.test(raw))throw fail(409,'El registro cambió. Actualiza antes de guardar.');const revision=Number(raw);if(revision!==current.revisions[k])throw fail(409,'Hay una versión más reciente. Actualiza antes de guardar.');return {generation,revision};}
 function reply(res,status,data){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(data));}
 function fail(status,message){return Object.assign(new Error(message),{httpStatus:status});}
@@ -33,7 +42,7 @@ async function body(req){
 const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAliveTimeout:5000,maxHeaderSize:20000},async(req,res)=>{const started=Date.now();res.once('finish',()=>stats.record(res.statusCode,Date.now()-started));try{
  const path=new URL(req.url,'http://localhost').pathname;
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
- res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');
+ res.setHeader('Permissions-Policy',liveEnabled()?'camera=(), microphone=(self), geolocation=()':'camera=(), microphone=(), geolocation=()');
  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'self'");
  if(req.method==='GET'&&path==='/health')return reply(res,200,{ok:true,version:'0.7.18'});
  if(req.method==='GET'&&path==='/ready'){try{store.ready();return reply(res,200,{ready:true,version:'0.7.18'});}catch{return reply(res,503,{ready:false});}}
@@ -43,9 +52,9 @@ const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAl
  const id=user.id;if(!isPilot(id))return reply(res,403,{error:'Piloto cerrado. Contacta al administrador para acceder.'});
  const quota=take(id);if(!quota.ok){res.setHeader('Retry-After',String(quota.retry));return reply(res,429,{error:'Demasiadas solicitudes. Intenta nuevamente en un minuto.'});}
  const current=store.get(id),role=roleFor(id,current),admin=role==='admin',consented=current?.consent===PRIVACY_VERSION;
- if(req.method==='GET'&&path==='/api/me')return reply(res,200,{consented,role,registrationOpen:registrationOpen(),views:consented?viewsFor(role):[],helpTopics:helpTopicsFor(role),accountVersion:consented?current.generation:null,revisions:consented?current.revisions:null,profile:consented&&role==='candidate'?current.profile:{},company:consented&&role==='company'?publicCompany(current.company):null,cv:consented&&role==='candidate'&&current.cv?{name:current.cv.name,size:current.cv.size,status:current.cv.status,proposal:current.cv.status==='review'?current.cv.proposal:null}:null,presentation:consented&&role==='candidate'?presentation.metadata(id,current.generation):null,automation:consented&&role==='candidate'?agent.autoStatus(id,current.generation):null,chatAiConsent:consented&&!!role&&agent.chatConsent.enabled(id,current.generation),chatAiPreference:consented&&!!role?agent.chatConsent.preference(id,current.generation):null,admin,aiEnabled:process.env.AI_ENABLED==='true',displayName:user.first_name||''});
+ if(req.method==='GET'&&path==='/api/me')return reply(res,200,{consented,role,registrationOpen:registrationOpen(),views:consented?viewsFor(role):[],helpTopics:helpTopicsFor(role),accountVersion:consented?current.generation:null,revisions:consented?current.revisions:null,profile:consented&&role==='candidate'?current.profile:{},company:consented&&role==='company'?publicCompany(current.company):null,cv:consented&&role==='candidate'&&current.cv?{name:current.cv.name,size:current.cv.size,status:current.cv.status,proposal:current.cv.status==='review'?current.cv.proposal:null}:null,presentation:consented&&role==='candidate'?presentation.metadata(id,current.generation):null,automation:consented&&role==='candidate'?agent.autoStatus(id,current.generation):null,chatAiConsent:consented&&!!role&&agent.chatConsent.enabled(id,current.generation),chatAiPreference:consented&&!!role?agent.chatConsent.preference(id,current.generation):null,admin,aiEnabled:process.env.AI_ENABLED==='true',voiceLiveEnabled:consented&&role==='candidate'&&liveEnabled(),displayName:user.first_name||''});
  if(req.method==='POST'&&path==='/api/consent'){const p=await body(req);if(p.accept!==true)return reply(res,400,{error:'Se requiere aceptación explícita'});if(!current&&!newRegistrationQuota('register').ok)return reply(res,429,{error:'Registro temporalmente ocupado. Intenta más tarde.'});store.consent(id,PRIVACY_VERSION);return reply(res,200,{ok:true});}
- if(req.method==='DELETE'&&path==='/api/me'){if(!current)return reply(res,200,{ok:true});if(req.headers['x-talvia-account']!==current.generation||!store.remove(id,current.generation))return reply(res,409,{error:'El registro cambió. Actualiza antes de eliminar.'});return reply(res,200,{ok:true});}
+ if(req.method==='DELETE'&&path==='/api/me'){if(!current)return reply(res,200,{ok:true});if(req.headers['x-talvia-account']!==current.generation||!store.remove(id,current.generation))return reply(res,409,{error:'El registro cambió. Actualiza antes de eliminar.'});live.stopOwner(id,current.generation);return reply(res,200,{ok:true});}
  if(!consented)return reply(res,403,{error:'Acepta el aviso de privacidad primero'});
  if(req.method==='POST'&&path==='/api/role'){if(admin)return reply(res,403,{error:'Rol administrativo asignado por el servidor'});const p=await body(req);if(!selectableRoles.includes(p.role))return reply(res,400,{error:'Rol no permitido'});if(!store.selectRole(id,p.role,current.generation))return reply(res,409,{error:'Tu tipo de cuenta ya está definido'});if(p.chatNoticeAccepted===true)agent.chatConsent.initialize(id,current.generation);return reply(res,200,{ok:true,role:p.role});}
  if(req.method==='PUT'&&path==='/api/profile'){if(role!=='candidate')return reply(res,403,{error:'Función exclusiva de candidatos'});const e=expected(req,current,'profile');if(!store.profile(id,cleanProfile(await body(req)),e))return reply(res,409,{error:'El perfil cambió. Vuelve a abrir la aplicación.'});return reply(res,200,{ok:true});}
@@ -60,6 +69,21 @@ const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAl
   const resolve=()=>own?presentation.get(id,current.generation):presentation.companyVideo(id,current.generation,match[1]);const v=resolve();if(!v)return reply(res,404,{error:'Video no disponible'});
   if(videoDownloads>=2)return reply(res,503,{error:'Video temporalmente ocupado'});
   videoDownloads++;try{const bytes=await downloadVideo(token,v);if(resolve()?.version!==v.version)return reply(res,404,{error:'Video retirado'});res.writeHead(200,{'content-type':'video/mp4','content-length':bytes.length,'cache-control':'private, no-store','content-disposition':'inline'});return res.end(bytes);}catch{return reply(res,503,{error:'No se pudo cargar el video'});}finally{videoDownloads--;}
+ }
+ if(path==='/api/voice-live'||path.startsWith('/api/voice-live/')){
+  if(role!=='candidate'||!liveEnabled())return reply(res,403,{error:'Práctica de voz no disponible'});
+  const g=current.generation;
+  if(path==='/api/voice-live'&&req.method==='GET')return reply(res,200,{notice:LIVE_NOTICE});
+  if(req.method!=='GET'&&req.headers['x-talvia-account']!==g)return reply(res,409,{error:'Actualiza tu cuenta'});
+  if(path==='/api/voice-live'&&req.method==='POST'){const p=await body(req);const s=live.start(id,g,p.confirm);return s?reply(res,200,s):reply(res,409,{error:'No se inició la práctica'});}
+  const m=path.match(/^\/api\/voice-live\/([a-f0-9-]{36})(?:\/(audio|upload|action))?$/);if(!m)return reply(res,404,{error:'No encontrado'});
+  const [,sid,action]=m;
+  if(req.method==='GET'&&!action){const s=live.get(id,g,sid);return s?reply(res,200,s):reply(res,404,{error:'Sesión caducada o no disponible'});}
+  if(req.method==='GET'&&action==='audio'){const bytes=live.audio(id,g,sid);if(!bytes)return reply(res,404,{error:'Audio no disponible'});res.writeHead(200,{'content-type':'audio/ogg','content-length':bytes.length,'cache-control':'private, no-store'});return res.end(bytes);}
+  if(req.method==='DELETE'&&!action)return reply(res,live.stop(id,g,sid)?200:404,{ok:true});
+  if(req.method==='POST'&&action==='upload'){if(!live.get(id,g,sid))return reply(res,404,{error:'Sesión no disponible'});const mime=(req.headers['content-type']||'').split(';')[0];const format={'audio/ogg':'ogg','audio/webm':'webm','audio/mp4':'mp4'}[mime];if(!format)return reply(res,415,{error:'Formato no admitido'});const raw=req.headers['x-talvia-revision'];if(typeof raw!=='string'||!/^\d{1,8}$/.test(raw))return reply(res,400,{error:'Revisión inválida'});const bytes=await audioBody(req);return reply(res,live.upload(id,g,sid,Number(raw),bytes,format)?202:409,{ok:true});}
+  if(req.method==='POST'&&action==='action'){const p=await body(req);if(p.action==='next'||p.action==='repeat'){const s=live.advance(id,g,sid,p.revision,p.action==='repeat');return s?reply(res,200,s):reply(res,409,{error:'Turno modificado'});}const ok=p.action==='question'?live.question(id,g,sid,p.revision):p.action==='review'?live.review(id,g,sid,p.revision,p.text,p.confirm):false;return reply(res,ok?202:409,ok?{ok:true}:{error:'Motor ocupado, texto no permitido o turno modificado'});}
+  return reply(res,405,{error:'Método no permitido'});
  }
  const reportRoute=path.match(/^\/api\/interview-report\/([a-f0-9-]{36})$/);
  if(reportRoute){const ref=reportRoute[1];if(role!=='candidate')return reply(res,403,{error:'Sin permisos'});if(req.method==='GET'){const report=agent.reports.candidate(id,current.generation,ref);return report?reply(res,200,report):reply(res,404,{error:'Informe no disponible'});}if(req.method==='POST'){if(req.headers['x-talvia-account']!==current.generation)return reply(res,409,{error:'Actualiza tu cuenta'});const p=await body(req);const ok=p.action==='save'?agent.reports.save(id,current.generation,ref,p):p.action==='share'?agent.reports.share(id,current.generation,ref,p):p.action==='revoke'?agent.reports.revoke(id,current.generation,ref,p):false;return reply(res,ok?200:409,ok?{ok:true}:{error:'Informe modificado o no disponible'});}return reply(res,405,{error:'Método no permitido'});}
