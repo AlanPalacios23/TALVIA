@@ -4,10 +4,10 @@ export function localOllama(value=defaultUrl){
 }
 const topics={
  perfil:'En TALVIA, abre Mi perfil, completa campos ficticios y pulsa Guardar perfil.',
- cv:'En el piloto puedes enviar un PDF ficticio de hasta 10 MB al bot después de aceptar el aviso; solo se registra su referencia, no se analiza el documento.',
+ cv:'En el piloto puedes enviar un PDF ficticio de hasta 10 MB al bot después de aceptar el aviso; se registra su referencia y puedes solicitar /analizar si el análisis local está habilitado.',
  empresa:'En Empresa puedes registrar una solicitud ficticia; queda pendiente de revisión administrativa. Consulta su estado y motivo en Empresa; una aprobación interna del piloto no acredita legalmente a la organización ni da acceso a perfiles ajenos.',
  privacidad:'El piloto usa datos ficticios. Puedes eliminar tu perfil desde la Mini App. Esto no elimina mensajes de Telegram ni respaldos históricos.',
- ayuda:'TALVIA es un piloto cerrado. Usa /perfil, /privacidad, /ayuda o /id. No existen aún vacantes, entrevistas ni decisiones de contratación.'
+ ayuda:'TALVIA es un piloto cerrado. Usa /perfil, /privacidad, /ayuda o /id. Hay vacantes ficticias y candidaturas autorizadas en el chat. Las entrevistas y contratación comercial aún no están habilitadas.'
 };
 export const topicList=Object.keys(topics);
 export function inferTopic(text,allowed=topicList){if(typeof text!=='string'||text.length>250)return null;const t=text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();const patterns={perfil:/\b(perfil|experiencia|estudios|habilidades)\b/,cv:/\b(cv|curriculum|pdf)\b/,empresa:/\b(empresa|registro empresarial|verificacion|solicitud)\b/,privacidad:/\b(privacidad|eliminar|borrar|datos personales)\b/,ayuda:/\b(ayuda|hola|funciona|comenzar|empezar)\b/};const hits=allowed.filter(k=>patterns[k]?.test(t));return hits.length===1?hits[0]:null;}

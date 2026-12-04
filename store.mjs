@@ -16,7 +16,7 @@ export function openStore(dir=process.env.DATA_DIR||'./data'){
    db.exec("UPDATE users SET role='candidate' WHERE company IS NULL AND (profile <> '{}' OR cv IS NOT NULL); UPDATE users SET role='company' WHERE company IS NOT NULL AND profile='{}' AND cv IS NULL;");
   }
   const cols=new Set(db.prepare('PRAGMA table_info(users)').all().map(c=>c.name));
-  if(!cols.has('generation')){db.exec("ALTER TABLE users ADD COLUMN generation TEXT; UPDATE users SET generation=lower(hex(randomblob(16))) WHERE generation IS NULL;");}
+  if(!cols.has('generation'))db.exec('ALTER TABLE users ADD COLUMN generation TEXT');db.exec('UPDATE users SET generation=lower(hex(randomblob(16))) WHERE generation IS NULL');
   for(const k of ['profile','company','cv'])if(!cols.has(k+'_revision'))db.exec('ALTER TABLE users ADD COLUMN '+k+'_revision INTEGER NOT NULL DEFAULT 0');
   db.exec('COMMIT');
  }catch(e){db.exec('ROLLBACK');db.close();throw e;}

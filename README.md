@@ -58,3 +58,6 @@ Candidatos solo ven Mi perfil y Ayuda. Búsqueda, preferencias, preguntas de per
 
 ## v0.6.4 — Presentación profesional opcional
 El bot solicita video MP4 ficticio de 45–60 s y hasta 15 MiB mediante /video. Perfil permite reproducción privada y retirada. «Postular 1 con video» autoriza compartir la versión exacta en una candidatura. Ver docs/RELEASE-064.md.
+
+## v0.6.7 — Memoria profesional y conversación
+Preguntas guiadas, respuestas explícitas, confirmación y revisión de perfil. Campos privados de habilidades blandas, idiomas y disponibilidad. /consulta usa Ollama local opcionalmente para clasificar consultas de lectura. Ver docs/RELEASE-067.md y docs/ROADMAP.md.

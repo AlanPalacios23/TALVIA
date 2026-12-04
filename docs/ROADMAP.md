@@ -1,0 +1,17 @@
+# TALVIA — Hoja de ruta Chat First
+Mantener Mi perfil y Ayuda para candidato; chat como interfaz de búsqueda y reclutamiento, empresas con sus herramientas, admin separado. Node.js, SQLite piloto, Ollama local, PM2, sin Docker. No usar datos reales hasta validación de privacidad, retención y seguridad.
+| Fase | Alcance | Estado |
+| --- | --- | --- |
+| 0.6.5–0.6.7 | Memoria profesional, consulta IA, confirmación de cambios | Código piloto |
+| 0.6.8 | Búsqueda periódica y postulaciones bajo autorización revocable, límites explícitos y registro | Pendiente |
+| 0.6.9 | Seguimiento, notificaciones y estados | Pendiente |
+| 0.7.0 | CV editable y exportación PDF | Pendiente |
+| 0.7.1 | Certificaciones y referencias autorizadas, revisión humana | Pendiente |
+| 0.7.2 | Ejercicios profesionales relacionados con puesto, revisión humana | Pendiente |
+| 0.7.3 | Agenda, disponibilidad y confirmaciones | Pendiente |
+| 0.8.0 | Voz local, consentimiento, transcripción, resumen y revisión | Pendiente |
+| 0.8.1 | Expediente TALVIA 360 con autorización granular | Pendiente |
+| 0.8.2 | ATS empresarial y seguimiento posterior | Pendiente |
+| 0.9.0 | Seguridad, migración PostgreSQL/Redis cuando proceda, pruebas reales, operación y recuperación | Pendiente |
+| 1.0.0 | Lanzamiento comercial, términos y facturación | Pendiente |
+No automatizar decisiones de contratación ni evaluar apariencia, voz o rasgos sensibles. Las empresas deciden con revisión humana. Agente actúa por candidato bajo autorización. Cada entrega debe pasar pruebas y validación real antes de despliegue.
