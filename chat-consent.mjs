@@ -7,4 +7,4 @@ export function openChatConsent(db){
 }
 export function canInterpret(text){return typeof text==='string'&&text.trim().length>0&&text.length<=400&&!text.trim().startsWith('/')&&!/^\s*(?:respuesta|confirmar|postular|retirar|aceptar|rechazar|cancelar|activar|desactivar|pausar|editar)\b/i.test(text)&&!/@|https?:\/\/|\b\d{7,}\b|\b(?:CURP|RFC|INE|contrase[nñ]a|password|token|domicilio|tel[eé]fono|correo electr[oó]nico)\b/i.test(text);}
 
-export const chatNotice='Soy tu asistente TALVIA. Cuando el modelo local esté disponible, interpretaré preguntas ficticias breves sin enviar tu CV, perfil o historial a Ollama. No comparto ni modifico datos por mi cuenta. Puedes desactivar esta función con /ia desactivar y seguir usando el bot sin IA.';
+export const chatNotice='Soy tu asistente TALVIA. Cuando el modelo local esté disponible, interpretaré preguntas ficticias breves sin enviar tu CV, perfil completo o historial de candidaturas a Ollama. La orientación puede usar contexto temporal reciente y los nombres de campos profesionales pendientes. No comparto ni modifico datos por mi cuenta. Puedes desactivar esta función con /ia desactivar y seguir usando el bot sin IA.';

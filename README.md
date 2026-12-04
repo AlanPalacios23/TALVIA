@@ -88,3 +88,6 @@ TALVIA 360 unifica el expediente visible por empresa/candidato y conversación n
 
 ## v0.7.8 — Asistente listo desde el registro
 Conversación natural por defecto tras el aviso de registro, sin comando de activación, opción de salida persistente. Procesamiento asíncrono acotado, cancelación de respuestas antiguas y recuperación sin IA. Ver docs/RELEASE-078.md.
+
+## v0.7.9 — Conversación contextual y preguntas dinámicas
+Orientación generativa de empleo, memoria temporal de hasta dos intercambios y preguntas profesionales adaptadas a campos pendientes, con confirmación explícita. Ver docs/RELEASE-079.md.
