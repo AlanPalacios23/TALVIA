@@ -13,3 +13,14 @@ Los listados de casos son paginados y restringidos por empresa o administrador. 
 
 ## Pendientes antes de monetizar
 Confirmar precios, servicios por plan, contratos, hecho generador del cobro, disputa, garantías y reemplazo; revisión jurídica y fiscal aplicable en México, autorizaciones correspondientes, aviso de privacidad y retención legal de datos contables; identidad empresarial, evidencias de incorporación, conciliación, facturación, cobros autorizados y pruebas en sandbox antes de producción. No habilitar cobros hasta que estén resueltos. Este cambio no modifica el servidor Kali activo.
+
+
+## Extensión: acuerdos, reemplazo y conciliación
+La empresa debe aceptar condiciones de simulación versionadas antes de registrar una propuesta nueva. Se comprueba la versión del texto y la revisión de aprobación de la empresa. La aceptación no es un contrato ni una firma electrónica; si cambia la revisión empresarial, se requiere aceptación nueva.
+ 
+Una contratación revisada permite una solicitud ficticia de reemplazo, sin plazo, derecho contractual ni compromiso de encontrar otra persona. Administración puede aprobar o declinar una solicitud; solo una solicitud aprobada puede marcarse atendida. No se genera una nueva candidatura ni se cambia una decisión de contratación automáticamente.
+
+Administración puede emitir un único comprobante no fiscal por caso revisado. Su importe se toma de la propuesta original en centavos. La conciliación de prueba exige coincidencia exacta de importe, revisión vigente y referencia ficticia SIM- única. No se usan pasarelas, transferencias ni webhooks; una referencia SIM no prueba un pago real. Un comprobante emitido puede anularse antes de conciliarlo; no se simulan reembolsos ni notas de crédito. Los comprobantes no son CFDI ni forman un libro contable real. Las garantías y comprobantes desaparecen junto con su caso piloto; las aceptaciones desaparecen al eliminar la cuenta empresarial. Antes de producción se debe diseñar retención contable y legal separada de los expedientes de candidatos.
+
+## Próxima puerta de salida
+Definir formalmente los planes y precios, condiciones de servicio y garantías, identificación empresarial, obligaciones fiscales y revisión jurídica. Integrar después un proveedor de facturación y una pasarela exclusivamente en sandbox, con pruebas de idempotencia, firma de webhooks, importes, moneda, cancelaciones y conciliación verificable. No activar cobros reales ni presentar documentos de simulación como facturas.
