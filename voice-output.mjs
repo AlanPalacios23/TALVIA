@@ -5,6 +5,7 @@ import {join,isAbsolute} from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {practiceQuestions,MAX_VOICE} from './voice-practice.mjs';
+import {spokenAdviceEnabled,validatedAdvice} from './voice-coach.mjs';
 const exec=promisify(execFile);
 export function speechSettings(env=process.env){return {enabled:env.VOICE_TTS_ENABLED==='true',bin:env.VOICE_PIPER_BIN||'',model:env.VOICE_PIPER_MODEL||'',config:env.VOICE_PIPER_CONFIG||''};}
 export async function checkSpeechEngine(s=speechSettings()){
@@ -15,8 +16,16 @@ export async function checkSpeechEngine(s=speechSettings()){
  return true;
 }
 export function validSpokenAudio(bytes){return Buffer.isBuffer(bytes)&&bytes.length>32&&bytes.length<=MAX_VOICE&&bytes.subarray(0,4).toString()==='OggS'&&bytes.subarray(0,128).includes(Buffer.from('OpusHead'));}
-export async function synthesizeQuestion(question,{settings=speechSettings(),signal,runner=exec,checkEngine=checkSpeechEngine}={}){
- if(!settings.enabled||!practiceQuestions.includes(question))throw Error('Pregunta no autorizada');
+export async function synthesizeQuestion(question,options={}){
+ if(!practiceQuestions.includes(question))throw Error('Pregunta no autorizada');
+ return synthesizeText(question,options);
+}
+export async function synthesizeAdvice(advice,{env=process.env,...options}={}){
+ if(!spokenAdviceEnabled(env))throw Error('Consejo hablado desactivado');
+ return synthesizeText(validatedAdvice(advice),options);
+}
+async function synthesizeText(question,{settings=speechSettings(),signal,runner=exec,checkEngine=checkSpeechEngine}={}){
+ if(!settings.enabled)throw Error('Síntesis desactivada');
  await checkEngine(settings);signal?.throwIfAborted();
  const dir=await mkdtemp(join(tmpdir(),'talvia-tts-'));
  try{
@@ -30,10 +39,17 @@ export async function synthesizeQuestion(question,{settings=speechSettings(),sig
   const bytes=await readFile(ogg);if(!validSpokenAudio(bytes))throw Error('Audio de salida inválido');return bytes;
  }finally{await rm(dir,{recursive:true,force:true});}
 }
-export async function sendSpokenQuestion(token,id,bytes,{signal,fetcher=fetch}={}){
+export async function sendSpokenQuestion(token,id,bytes,options={}){
+ return sendVoice(token,id,bytes,'Pregunta de práctica generada con voz sintética local.',options);
+}
+export async function sendSpokenAdvice(token,id,bytes,{env=process.env,...options}={}){
+ if(!spokenAdviceEnabled(env))throw Error('Consejo hablado desactivado');
+ return sendVoice(token,id,bytes,'Consejo de práctica generado por IA y voz sintética local. No es una evaluación.',options);
+}
+async function sendVoice(token,id,bytes,caption,{signal,fetcher=fetch}={}){
  if(!Number.isSafeInteger(id)||id<=0||!validSpokenAudio(bytes))throw Error('Audio no autorizado');
  signal?.throwIfAborted();
- const form=new FormData();form.set('chat_id',String(id));form.set('voice',new Blob([bytes],{type:'audio/ogg'}),'TALVIA-pregunta.ogg');form.set('protect_content','true');form.set('caption','Pregunta de práctica generada con voz sintética local.');
+ const form=new FormData();form.set('chat_id',String(id));form.set('voice',new Blob([bytes],{type:'audio/ogg'}),'TALVIA-pregunta.ogg');form.set('protect_content','true');form.set('caption',caption);
  const r=await fetcher('https://api.telegram.org/bot'+token+'/sendVoice',{method:'POST',body:form,redirect:'error',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(25000)]):AbortSignal.timeout(25000)});
  if(!r.ok||!(await r.json()).ok)throw Error('Audio no entregado');return true;
 }
