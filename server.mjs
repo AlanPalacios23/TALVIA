@@ -1,4 +1,5 @@
 import http from 'node:http';
+import {openInferenceGate} from './inference-gate.mjs';
 import {createLiveVoice,liveEnabled,LIVE_NOTICE} from './live-voice.mjs';
 import {MAX_VOICE} from './voice-practice.mjs';
 import {readFile} from 'node:fs/promises';
@@ -16,7 +17,8 @@ const token=process.env.BOT_TOKEN;if(!token)throw Error('Falta BOT_TOKEN');
 const store=openStore(),jobs=openJobs(store.db),agent=openAgent(store.db,jobs),presentation=openPresentation(store.db),notifications=openNotifications(store.db),take=createLimiter(),stats=metrics();const newRegistrationQuota=createLimiter({limit:30,windowMs:60000,maxKeys:1});
 const files=new Map([['/',['index.html','text/html']],['/app.js',['app.js','text/javascript']],['/style.css',['style.css','text/css']]]);
 const MAX_BODY=24000;let videoDownloads=0;
-const live=createLiveVoice({eligible:(id,g)=>{const u=store.get(id);return !!(u&&u.generation===g&&u.consent===PRIVACY_VERSION&&isPilot(id)&&roleFor(id,u)==='candidate');}});
+const inferenceGate=openInferenceGate();
+const live=createLiveVoice({acquire:()=>inferenceGate.acquire(),eligible:(id,g)=>{const u=store.get(id);return !!(u&&u.generation===g&&u.consent===PRIVACY_VERSION&&isPilot(id)&&roleFor(id,u)==='candidate');}});
 const liveTimer=setInterval(()=>live.prune(),30000);liveTimer.unref();
 async function audioBody(req){
  if(Number(req.headers['content-length'])>MAX_VOICE){req.resume();throw fail(413,'Audio demasiado grande');}
@@ -82,7 +84,7 @@ const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAl
   if(req.method==='GET'&&action==='audio'){const bytes=live.audio(id,g,sid);if(!bytes)return reply(res,404,{error:'Audio no disponible'});res.writeHead(200,{'content-type':'audio/ogg','content-length':bytes.length,'cache-control':'private, no-store'});return res.end(bytes);}
   if(req.method==='DELETE'&&!action)return reply(res,live.stop(id,g,sid)?200:404,{ok:true});
   if(req.method==='POST'&&action==='upload'){if(!live.get(id,g,sid))return reply(res,404,{error:'Sesión no disponible'});const mime=(req.headers['content-type']||'').split(';')[0];const format={'audio/ogg':'ogg','audio/webm':'webm','audio/mp4':'mp4'}[mime];if(!format)return reply(res,415,{error:'Formato no admitido'});const raw=req.headers['x-talvia-revision'];if(typeof raw!=='string'||!/^\d{1,8}$/.test(raw))return reply(res,400,{error:'Revisión inválida'});const bytes=await audioBody(req);return reply(res,live.upload(id,g,sid,Number(raw),bytes,format)?202:409,{ok:true});}
-  if(req.method==='POST'&&action==='action'){const p=await body(req);if(p.action==='next'||p.action==='repeat'){const s=live.advance(id,g,sid,p.revision,p.action==='repeat');return s?reply(res,200,s):reply(res,409,{error:'Turno modificado'});}const ok=p.action==='question'?live.question(id,g,sid,p.revision):p.action==='review'?live.review(id,g,sid,p.revision,p.text,p.confirm):false;return reply(res,ok?202:409,ok?{ok:true}:{error:'Motor ocupado, texto no permitido o turno modificado'});}
+  if(req.method==='POST'&&action==='action'){const p=await body(req);if(p.action==='interrupt'){const s=live.interrupt(id,g,sid,p.revision);return s?reply(res,200,s):reply(res,409,{error:'Turno modificado'});}if(p.action==='next'||p.action==='repeat'){const s=live.advance(id,g,sid,p.revision,p.action==='repeat');return s?reply(res,200,s):reply(res,409,{error:'Turno modificado'});}const ok=p.action==='question'?live.question(id,g,sid,p.revision):p.action==='review'?live.review(id,g,sid,p.revision,p.text,p.confirm):false;return reply(res,ok?202:409,ok?{ok:true}:{error:'Motor ocupado, texto no permitido o turno modificado'});}
   return reply(res,405,{error:'Método no permitido'});
  }
  const reportRoute=path.match(/^\/api\/interview-report\/([a-f0-9-]{36})$/);
