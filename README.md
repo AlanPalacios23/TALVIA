@@ -82,3 +82,6 @@ Bandeja empresarial consolidada por etapa, métricas agregadas de operación, ex
 
 ## v0.7.6 — TALVIA 360
 Constancias PDF ficticias, revisión interna por administrador y autorización granular de campos y títulos de constancias por candidatura. Ver docs/RELEASE-076.md.
+
+## v0.7.7 — Expediente integrado y conversación natural
+TALVIA 360 unifica el expediente visible por empresa/candidato y conversación natural opcional vía Ollama local, sin enviar documentos ni permitir al modelo ejecutar escrituras. Ver docs/RELEASE-077.md.

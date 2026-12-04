@@ -7,7 +7,7 @@ const topics={
  cv:'En el piloto puedes enviar un PDF ficticio de hasta 10 MB al bot después de aceptar el aviso; se registra su referencia y puedes solicitar /analizar si el análisis local está habilitado.',
  empresa:'En Empresa puedes registrar una solicitud ficticia; queda pendiente de revisión administrativa. Consulta su estado y motivo en Empresa; una aprobación interna del piloto no acredita legalmente a la organización ni da acceso a perfiles ajenos.',
  privacidad:'El piloto usa datos ficticios. Puedes eliminar tu perfil desde la Mini App. Esto no elimina mensajes de Telegram ni respaldos históricos.',
- ayuda:'TALVIA es un piloto cerrado. Usa /perfil, /privacidad, /ayuda o /id. Hay vacantes ficticias y candidaturas autorizadas en el chat. Las entrevistas y contratación comercial aún no están habilitadas.'
+ ayuda:'TALVIA es una beta de pruebas. Usa /perfil, /privacidad o /ayuda. Hay vacantes ficticias, candidaturas autorizadas, seguimiento y agenda interna de entrevistas. No hay llamadas de voz ni contratación comercial habilitada.'
 };
 export const topicList=Object.keys(topics);
 export function inferTopic(text,allowed=topicList){if(typeof text!=='string'||text.length>250)return null;const t=text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();const patterns={perfil:/\b(perfil|experiencia|estudios|habilidades)\b/,cv:/\b(cv|curriculum|pdf)\b/,empresa:/\b(empresa|registro empresarial|verificacion|solicitud)\b/,privacidad:/\b(privacidad|eliminar|borrar|datos personales)\b/,ayuda:/\b(ayuda|hola|funciona|comenzar|empezar)\b/};const hits=allowed.filter(k=>patterns[k]?.test(t));return hits.length===1?hits[0]:null;}
