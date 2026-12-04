@@ -76,3 +76,6 @@ Usar docs/UPGRADE-KALI-073.md y el script del SHA candidato con --check antes de
 
 ## v0.7.4 — Beta de registro abierto
 OPEN_REGISTRATION=true permite registro autónomo con Telegram firmado sin PILOT_IDS. ADMIN_IDS sigue siendo obligatorio para administrar; las empresas deben ser aprobadas antes de publicar. El modo cerrado se conserva como interruptor de emergencia. Solo datos ficticios; no es apertura comercial. Ver docs/RELEASE-074.md.
+
+## v0.7.5 — Centro de reclutamiento y operaciones
+Bandeja empresarial consolidada por etapa, métricas agregadas de operación, expedientes autorizados y recordatorios de entrevistas. Ver docs/RELEASE-075.md.

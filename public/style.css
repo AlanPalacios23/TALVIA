@@ -10,3 +10,4 @@
 #agent-form select{display:block;width:100%;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:inherit;font:inherit;margin-top:6px}#agent-more,#agent-profile{width:100%;margin:8px 0}
 #profile-chat{width:100%;margin:10px 0}#profile-summary{font-weight:650}#profile-preferences{white-space:pre-line}
 #video-player video,.review-card video{width:100%;max-height:360px;background:#000;border-radius:12px;margin:8px 0}#preview-video,#remove-video{width:100%;margin-top:8px}
+.metric-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0}.metric-cell{border:1px solid var(--border);border-radius:14px;padding:13px;display:flex;flex-direction:column;gap:6px;min-width:0}.metric-cell small{font-size:12px;color:var(--muted)}.metric-cell strong{font-size:24px;line-height:1.2}#pipeline-detail:empty{display:none}

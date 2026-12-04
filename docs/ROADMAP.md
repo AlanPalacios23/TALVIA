@@ -11,7 +11,7 @@ Mantener Mi perfil y Ayuda para candidato; chat como interfaz de búsqueda y rec
 | 0.7.3 | Propuesta de horario, confirmación y cancelación internas | Código piloto |
 | 0.8.0 | Voz local, consentimiento, transcripción, resumen y revisión | Pendiente |
 | 0.8.1 | Expediente TALVIA 360 con autorización granular | Pendiente |
-| 0.8.2 | ATS empresarial y seguimiento posterior | Pendiente |
+| 0.8.2 | ATS empresarial: bandeja consolidada, filtros y métricas en 0.7.5; contratación y seguimiento posterior pendientes | Parcial |
 | 0.9.0 | Seguridad, migración PostgreSQL/Redis cuando proceda, pruebas reales, operación y recuperación | Pendiente |
 | 1.0.0 | Lanzamiento comercial, términos y facturación | Pendiente |
 No automatizar decisiones de contratación ni evaluar apariencia, voz o rasgos sensibles. Las empresas deciden con revisión humana. Agente actúa por candidato bajo autorización. Cada entrega debe pasar pruebas y validación real antes de despliegue.
