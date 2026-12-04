@@ -1,1 +1,1 @@
-module.exports={apps:[{name:'talvia-miniapp',script:'server.mjs',node_args:'--env-file=.env',cwd:__dirname},{name:'talvia-bot',script:'bot.mjs',node_args:'--env-file=.env',cwd:__dirname}]};
+module.exports={apps:['miniapp','bot'].map(name=>({name:'talvia-'+name,script:'launch.mjs',args:name==='miniapp'?'server':'bot',cwd:__dirname,autorestart:true,restart_delay:3000,min_uptime:'10s',max_restarts:10,kill_timeout:5000}))};

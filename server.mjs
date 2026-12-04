@@ -6,8 +6,8 @@ const files={'/':['index.html','text/html'],'/app.js':['app.js','text/javascript
 http.createServer(async(req,res)=>{try{
  const path=new URL(req.url,'http://localhost').pathname;
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'");
- if(req.method==='GET'&&path==='/health')return reply(res,200,{ok:true,version:'0.1.2'});
- if(req.method==='GET'&&files[path]){const [name,type]=files[path];res.writeHead(200,{'content-type':type+'; charset=utf-8','cache-control':'no-store'});return res.end(await readFile(new URL('./public/'+name,import.meta.url)));}
+ if(req.method==='GET'&&path==='/health')return reply(res,200,{ok:true,version:'0.1.3'});
+ if(req.method==='GET'&&files[path]){const [name,type]=files[path];const content=await readFile(new URL('./public/'+name,import.meta.url));res.writeHead(200,{'content-type':type+'; charset=utf-8','cache-control':'no-store'});return res.end(content);}
  if(!path.startsWith('/api/'))return reply(res,404,{error:'No encontrado'});
  let user;try{user=verifyInitData(req.headers['x-telegram-init-data'],token);}catch{return reply(res,401,{error:'Abre la Mini App desde Telegram o vuelve a abrirla.'});}
  const id=user.id; if(!isPilot(id))return reply(res,403,{error:'Piloto cerrado. Contacta al administrador para acceder.'}); const current=store.get(id); const admin=isAdmin(id);
@@ -19,4 +19,4 @@ http.createServer(async(req,res)=>{try{
  if(req.method==='PUT'&&path==='/api/company'){store.company(id,{...cleanCompany(await body(req)),status:'pending'});return reply(res,200,{ok:true});}
  if(req.method==='GET'&&path==='/api/admin'){if(!admin)return reply(res,403,{error:'Sin permisos'});return reply(res,200,store.counts());}
  return reply(res,404,{error:'No encontrado'});
- }catch(e){return reply(res,400,{error:'Solicitud inválida o no disponible'});}}).listen(Number(process.env.PORT||18220),'127.0.0.1',()=>console.log('Mini App local iniciada'));
+ }catch(e){if(res.headersSent){res.destroy();return;}return reply(res,e?.code?.startsWith('SQLITE')||e?.code==='ERR_SQLITE_ERROR'?503:400,{error:'Solicitud inválida o no disponible'});}}).listen(Number(process.env.PORT||18220),'127.0.0.1',function(){console.log('Mini App local iniciada en puerto '+this.address().port);});

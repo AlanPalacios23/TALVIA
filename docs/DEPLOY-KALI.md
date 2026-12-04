@@ -1,4 +1,4 @@
-# Despliegue piloto TALVIA v0.1.2
+# Despliegue piloto TALVIA v0.1.3
 Objetivo: probar @TalviaMXBot y su Mini App sin afectar otros proyectos. Solo datos ficticios. Sin Docker, sin IA habilitada, sin migrar bases de datos ni modificar servicios ajenos.
 ## 1. Preparación
 ```bash
@@ -30,7 +30,7 @@ En el túnel existente agrega exclusivamente el hostname talvia.alan-palacios-de
 ```bash
 curl -fsS --max-time 15 https://talvia.alan-palacios-dev.com/health
 ```
-Esperado: {"ok":true,"version":"0.1.2"}. Confirma que el dominio corresponda a tu túnel.
+Esperado: {"ok":true,"version":"0.1.3"}. Confirma que el dominio corresponda a tu túnel.
 ## 4. Acceso piloto
 En https://t.me/TalviaMXBot envía /id y copia tu identificador a PILOT_IDS en .env (separados por coma si hay varios). Añade a ADMIN_IDS únicamente tu ID si necesitas el panel. Reinicia solo nuestros procesos:
 ```bash

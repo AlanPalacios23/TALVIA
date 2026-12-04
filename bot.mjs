@@ -1,6 +1,7 @@
 import {openStore} from './store.mjs'; import {PRIVACY_VERSION,isPilot} from './core.mjs';
-const token=process.env.BOT_TOKEN,url=process.env.APP_URL; if(!token||!url||!url.startsWith('https://'))throw Error('Configura BOT_TOKEN y APP_URL HTTPS');const store=openStore();
-async function api(method,p={}){const r=await fetch(`https://api.telegram.org/bot${token}/${method}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(p),signal:AbortSignal.timeout(40000)});const data=await r.json();if(!r.ok||!data.ok)throw Error(`Telegram: ${method} ${r.status}`);return data.result;}
+import {appUrl} from './config.mjs';
+const token=process.env.BOT_TOKEN,url=appUrl(process.env.APP_URL); if(!token||!url||!url.startsWith('https://'))throw Error('Configura BOT_TOKEN y APP_URL HTTPS');const store=openStore();
+async function api(method,p={}){const r=await fetch(`https://api.telegram.org/bot${token}/${method}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(p),signal:AbortSignal.timeout(40000)});const data=await r.json();if(!r.ok||!data.ok){const e=Error('Telegram: '+method+' '+r.status);e.status=r.status;e.retryAfter=data.parameters?.retry_after;throw e;}return data.result;}
 const menu={inline_keyboard:[[{text:'Abrir mi espacio profesional',web_app:{url}}]]};
 const send=(id,text,markup=menu)=>api('sendMessage',{chat_id:id,text,reply_markup:markup});
 async function handle(m){if(m.chat?.type!=='private'||!m.from)return;const id=m.from.id;const text=m.text||'';
@@ -11,5 +12,12 @@ async function handle(m){if(m.chat?.type!=='private'||!m.from)return;const id=m.
  if(m.document){if(store.get(id)?.consent!==PRIVACY_VERSION)return send(id,'Antes de registrar tu CV, acepta el aviso desde la Mini App.');const d=m.document;if(!/\.pdf$/i.test(d.file_name||'')||d.mime_type!=='application/pdf'||!d.file_size||d.file_size>10*1024*1024)return send(id,'Por ahora solo aceptamos PDF de hasta 10 MB.');store.cv(id,{name:d.file_name,size:d.file_size,fileId:d.file_id,status:'received'});return send(id,'CV registrado. En esta versión piloto guardamos la referencia del archivo en Telegram; todavía no extraemos su contenido. Completa tu perfil en la Mini App.');}
  if(text==='/ayuda')return send(id,'Usa /perfil para abrir tu perfil, /privacidad para conocer el manejo de tus datos o envía tu CV PDF tras aceptar el aviso.');
  return send(id,'Por ahora puedo registrar tu perfil y CV. El asistente de IA conversacional se incorporará después de las pruebas locales.');}
-await api('setMyCommands',{commands:[{command:'start',description:'Iniciar'},{command:'perfil',description:'Mi perfil'},{command:'privacidad',description:'Privacidad'},{command:'ayuda',description:'Ayuda'},{command:'id',description:'Mi identificador de Telegram'}]});await api('setChatMenuButton',{menu_button:{type:'web_app',text:'Abrir TALVIA',web_app:{url}}});
-let offset=0;while(true){try{const updates=await api('getUpdates',{offset,timeout:25,allowed_updates:['message']});for(const u of updates){try{if(u.message)await handle(u.message);}catch{console.error('No se pudo procesar un mensaje');}offset=u.update_id+1;}}catch{console.error('Error temporal de conexión con Telegram');await new Promise(r=>setTimeout(r,3000));}}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let stopping=false;
+for(const sig of ['SIGTERM','SIGINT'])process.once(sig,()=>{stopping=true;process.exit(0);});
+let delay=1000;
+while(!stopping){try{await api('setMyCommands',{commands:[{command:'start',description:'Iniciar'},{command:'perfil',description:'Mi perfil'},{command:'privacidad',description:'Privacidad'},{command:'ayuda',description:'Ayuda'},{command:'id',description:'Mi identificador de Telegram'}]});await api('setChatMenuButton',{menu_button:{type:'web_app',text:'Abrir TALVIA',web_app:{url}}});
+ console.log('Telegram: comandos y menú configurados');break;
+}catch(e){if(e.status===401||e.status===403){console.error('Telegram: credenciales rechazadas');process.exit(1);}console.error('Telegram: configuración temporalmente no disponible');await sleep(Math.max(delay,Math.min(120000,(e.retryAfter||0)*1000)));delay=Math.min(delay*2,30000);}}
+let offset=0;delay=1000;
+while(!stopping){try{const updates=await api('getUpdates',{offset,timeout:25,allowed_updates:['message']});delay=1000;for(const u of updates){try{if(u.message)await handle(u.message);}catch{console.error('No se pudo procesar un mensaje');}offset=u.update_id+1;}}catch(e){if(e.status===401||e.status===403){console.error('Telegram: credenciales rechazadas');process.exit(1);}if(e.status===409)console.error('Telegram: conflicto polling; comprueba que no exista otra instancia');else console.error('Telegram: error temporal de conexión');await sleep(Math.max(delay,e.status===409?30000:0,Math.min(120000,(e.retryAfter||0)*1000)));delay=Math.min(delay*2,30000);}}

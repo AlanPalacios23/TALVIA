@@ -1,0 +1,16 @@
+import {parseEnv} from 'node:util';
+import {readFileSync,statSync} from 'node:fs';
+export const APP_HOST='talvia.alan-palacios-dev.com';
+export function appUrl(value){
+ let u;try{u=new URL(value);}catch{throw Error('APP_URL inválida');}
+ if(u.origin!=='https://'+APP_HOST||u.username||u.password||u.pathname!=='/'||u.search||u.hash)throw Error('APP_URL debe ser https://'+APP_HOST);
+ return u.origin;
+}
+export function loadLocalEnv(file='.env',target=process.env){
+ if((statSync(file).mode&0o077)!==0)throw Error('Archivo .env no privado');
+ const parsed=parseEnv(readFileSync(file,'utf8'));
+ for(const k of ['BOT_TOKEN','APP_URL','PORT','DATA_DIR','ADMIN_IDS','PILOT_IDS','EXPECTED_BOT_USERNAME','OLLAMA_URL','OLLAMA_MODEL','AI_ENABLED']){
+  if(Object.hasOwn(parsed,k))target[k]=parsed[k];else delete target[k];
+ }
+ return target;
+}
