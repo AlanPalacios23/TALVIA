@@ -1,0 +1,2 @@
+import {aiSettings,listModels,assist} from '../ai.mjs';
+try{const settings=aiSettings();const models=await listModels(settings);if(!models.includes(settings.model))throw Error('Modelo no instalado');console.log('PASS: Ollama local y modelo disponible: '+settings.model);if(process.argv.includes('--generate')){const answer=await assist('ayuda',{settings:{...settings,enabled:true}});console.log('PASS: generación de texto ficticio ('+answer.length+' caracteres)');}}catch{console.error('FAIL: Ollama local/modelo no disponible; no se instaló ningún modelo');process.exitCode=1;}

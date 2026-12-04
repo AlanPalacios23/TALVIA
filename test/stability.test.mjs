@@ -18,7 +18,7 @@ test('flujo HTTP firmado, aislamiento, consentimiento y borrado', {timeout:20000
  const base='http://127.0.0.1:'+port;
  function sign(id){const p=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id,first_name:'Test'})});const data=[...p].sort().map(([k,v])=>k+'='+v).join('\n');p.set('hash',createHmac('sha256',createHmac('sha256','WebAppData').update(token).digest()).update(data).digest('hex'));return p.toString();}
  async function req(path,id,method='GET',body){const r=await fetch(base+path,{method,headers:{'x-telegram-init-data':id?sign(id):'','content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});return [r.status,await r.json()];}
- assert.equal((await req('/health'))[1].version,'0.1.4');
+ assert.equal((await req('/health'))[1].version,'0.3.0');
  assert.equal((await req('/ready'))[1].ready,true);
  assert.equal((await req('/api/me'))[0],401);
  assert.equal((await req('/api/me',33))[0],403);
@@ -33,6 +33,8 @@ test('flujo HTTP firmado, aislamiento, consentimiento y borrado', {timeout:20000
  assert.equal((await req('/api/me',22))[1].profile.name,undefined);
  assert.equal((await req('/api/admin',22))[0],403);
  assert.equal((await req('/api/admin',11))[0],200);
+ assert.equal((await req('/api/admin/diagnostics',22))[0],403);
+ const diag=(await req('/api/admin/diagnostics',11))[1];assert.ok(diag.api.requests>0);assert.equal(diag.bot.online,false);
  assert.equal((await req('/api/company',11,'PUT',{name:'Empresa',contact:'Test',description:''}))[0],200);
  assert.equal((await req('/api/me',11))[1].company.status,'pending');
  assert.equal((await req('/api/me',11,'DELETE'))[0],200);

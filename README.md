@@ -1,4 +1,4 @@
-# TALVIA — v0.1.4 piloto técnico
+# TALVIA — v0.3.0 candidata piloto piloto técnico
 Conectamos talento. Transformamos futuros. Bot y Mini App para Telegram, sin dependencias npm ni API de IA de pago. Solo datos ficticios en el piloto. No es una aplicación lista para producción.
 
 ## Inicio en Kali
@@ -14,7 +14,7 @@ Conectamos talento. Transformamos futuros. Bot y Mini App para Telegram, sin dep
 - Registro de referencia de CV PDF hasta 10 MB desde chat, sin descarga ni extracción aún.
 - Solicitud de registro empresarial pendiente; no tiene acceso a datos de terceros.
 - Panel administrativo de conteos con allowlist de IDs; no habilitado por elección de rol.
-- Adaptador opcional de Ollama para pruebas de extracción de texto ficticio; no se conecta al flujo real en esta versión.
+- Asistente opcional Ollama de temas fijos, sin datos de perfil ni decisiones de contratación.
 
 ## Pendiente antes de producción
 Migrar a PostgreSQL, backups cifrados, controles de acceso reforzados y MFA de staff, sesiones y rate limits, protección de documentos y escaneo, aviso de privacidad definitivo y responsable de datos, política de retención/borrado (incluidos backups), auditoría, pruebas con Telegram real, análisis PDF local y confirmación humana, vacantes, entrevistas, verificación empresarial, agentes, colas y pruebas de carga. El borrado del perfil no borra mensajes/archivos alojados por Telegram. El archivo SQLite tiene permisos restrictivos pero no cifrado a nivel de aplicación. No exponer Ollama a Internet. Revisar capacidad del equipo antes de desplegar junto a otras apps.
@@ -31,3 +31,6 @@ Configuración local autoritativa, URL oficial obligatoria, reintentos del bot, 
 
 ## Estabilidad v0.1.4
 Consentimiento verificado en escrituras SQLite, límites por usuario autenticado, validación de JSON y tamaños, readiness SQLite, snapshot consistente e íntegro con `npm run backup`, pruebas de concurrencia y respaldo. El respaldo local es privado pero NO cifrado; solo datos ficticios. No es un respaldo fuera del servidor ni cumple por sí solo el borrado de datos históricos. Ver [actualización acumulada](docs/UPDATE-014.md). La protección perimetral, recuperación integral y cifrado siguen pendientes antes de producción.
+
+## Candidata acumulada v0.3.0
+Ver [notas de versión, actualización y validación](docs/RELEASE-030.md). AI_ENABLED=false por defecto; el modelo real se verifica en Kali. Los respaldos nuevos se cifran con AES-256-GCM y se verifican de forma aislada. Las notas v0.1.x anteriores son históricas. No ejecutar comandos de despliegue hasta autorizar actualización.

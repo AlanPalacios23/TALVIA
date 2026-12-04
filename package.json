@@ -1,6 +1,6 @@
 {
   "name": "talvia",
-  "version": "0.1.4",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -13,6 +13,9 @@
     "preflight": "node launch.mjs preflight",
     "smoke": "node launch.mjs smoke",
     "check": "node launch.mjs check",
-    "backup": "node launch.mjs backup"
+    "backup": "node launch.mjs backup",
+    "backup:key": "node scripts/backup-key.mjs",
+    "backup:verify": "node scripts/verify-backup.mjs",
+    "ai:check": "node launch.mjs ai-check"
   }
 }
