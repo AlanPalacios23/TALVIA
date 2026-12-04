@@ -9,9 +9,9 @@ export function createAudioIngress({clock=Date.now,ttl=90000,capacity=20,lookup,
  function view(r){return {id:r.id,next:r.parts.length,bytes:r.size,expires:r.expires};}
  return {
   prune,
-  begin(owner,g,session,revision,format){prune();const s=lookup(owner,g,session);if(!s||s.state!=='ready'||s.revision!==revision||!['ogg','webm','mp4'].includes(format))return null;
-   for(const r of rows.values())if(r.owner===String(owner)&&r.generation===g&&r.session===session){if(r.revision===revision&&r.format===format)return view(r);return null;}
-   if(rows.size>=capacity)return null;const r={id:randomUUID(),owner:String(owner),generation:g,session,revision,format,parts:[],hashes:[],size:0,expires:clock()+ttl};rows.set(r.id,r);return view(r);},
+  begin(owner,g,session,revision,format,key){prune();const s=lookup(owner,g,session);if(!s||s.state!=='ready'||s.revision!==revision||!['ogg','webm','mp4'].includes(format)||typeof key!=='string'||!/^[a-f0-9-]{36}$/.test(key))return null;
+   for(const r of rows.values())if(r.owner===String(owner)&&r.generation===g&&r.session===session){if(r.revision===revision&&r.format===format&&r.key===key)return view(r);return null;}
+   if(rows.size>=capacity)return null;const r={id:randomUUID(),owner:String(owner),generation:g,session,revision,format,key,parts:[],hashes:[],size:0,expires:clock()+ttl};rows.set(r.id,r);return view(r);},
   status(owner,g,session,id){const r=get(owner,g,session,id);return r?view(r):null;},
   append(owner,g,session,id,seq,bytes){const r=get(owner,g,session,id);if(!r||!Number.isSafeInteger(seq)||seq<0||seq>=MAX_CHUNKS||!Buffer.isBuffer(bytes)||!bytes.length||bytes.length>MAX_CHUNK)return null;
    const hash=createHash('sha256').update(bytes).digest('hex');if(seq<r.parts.length)return hash===r.hashes[seq]?view(r):null;
