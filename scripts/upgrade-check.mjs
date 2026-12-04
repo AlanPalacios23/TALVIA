@@ -12,7 +12,7 @@ export async function checkUpgrade(root,oldVersion){
  if(!statSync(join(root,'data','recruitment.db')).isFile())throw Error('No se encontró base existente');
  readKey(join(homedir(),'.config/talvia/backup.key'));
  if(!/^\d+:[A-Za-z0-9_-]+$/.test(process.env.BOT_TOKEN||''))throw Error('Token inválido');
- if(!(process.env.PILOT_IDS||'').split(',').some(x=>/^[1-9]\d*$/.test(x.trim())))throw Error('Piloto sin usuarios permitidos');
+ if(!(process.env.ADMIN_IDS||'').split(',').some(x=>/^[1-9]\d*$/.test(x.trim())))throw Error('Falta administrador autorizado');if(process.env.OPEN_REGISTRATION!=='true'&&!(process.env.PILOT_IDS||'').split(',').some(x=>/^[1-9]\d*$/.test(x.trim())))throw Error('Prueba privada sin usuarios permitidos');
  checkProcesses(JSON.parse(execFileSync('pm2',['jlist'],{encoding:'utf8',timeout:10000,maxBuffer:8*1024*1024})),root);
  for(const base of ['http://127.0.0.1:18220',url]){const r=await fetch(base+'/health',{redirect:'error',signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Health activo no disponible');const j=await r.json();if(j.ok!==true||j.version!==oldVersion)throw Error('Versión activa no coincide con HEAD anterior');}
  async function tg(method){const r=await fetch('https://api.telegram.org/bot'+process.env.BOT_TOKEN+'/'+method,{redirect:'error',signal:AbortSignal.timeout(12000)});const j=await r.json();if(!r.ok||!j.ok)throw Error('Telegram no confirmó '+method);return j.result;}

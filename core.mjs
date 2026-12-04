@@ -18,5 +18,6 @@ export function cleanProfile(p) {
 }
 export function cleanCompany(p){const result={}; for(const [k,n] of Object.entries({name:160,contact:200,description:2000})){if(typeof p?.[k]!=='string'||p[k].length>n)throw Error('Campo inválido');result[k]=p[k].trim();} if(!result.name||!result.contact)throw Error('Nombre y contacto requeridos');return result;}
 
-// Closed-by-default pilot access. Telegram ID comes from verified initData or bot message.
-export function isPilot(id,list=process.env.PILOT_IDS||''){return Number.isSafeInteger(Number(id))&&Number(id)>0&&list.split(',').map(x=>x.trim()).includes(String(id));}
+// Registration gate only: open beta admits verified Telegram identities, never grants admin.
+export function registrationOpen(env=process.env){return env.OPEN_REGISTRATION==='true';}
+export function isPilot(id,list=process.env.PILOT_IDS||'',open=registrationOpen()){return /^[1-9]\d*$/.test(String(id))&&Number.isSafeInteger(Number(id))&&(open===true||list.split(',').map(x=>x.trim()).includes(String(id)));}

@@ -12,14 +12,14 @@ test('rechaza URL de ejemplo, HTTP, credenciales y ruta',()=>{for(const x of ['h
 test('env local prevalece sobre valores PM2 antiguos',()=>{const d=mkdtempSync(join(tmpdir(),'talvia-env-'));try{const p=join(d,'.env');writeFileSync(p,'APP_URL='+url+'\nPILOT_IDS=123\n',{mode:0o600});const env={APP_URL:'https://reclutamiento.example.com',ADMIN_IDS:'9'};loadLocalEnv(p,env);assert.equal(env.APP_URL,url);assert.equal(env.PILOT_IDS,'123');assert.equal(env.ADMIN_IDS,undefined);}finally{rmSync(d,{recursive:true,force:true});}});
 test('flujo HTTP firmado, aislamiento, consentimiento y borrado', {timeout:20000},async()=>{
  const dir=mkdtempSync(join(tmpdir(),'talvia-api-'));const token='fake-integration-token';
- const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,BOT_TOKEN:token,PORT:'0',DATA_DIR:dir,PILOT_IDS:'11,22,44',ADMIN_IDS:'11'},stdio:['ignore','pipe','pipe']});
+ const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,BOT_TOKEN:token,PORT:'0',DATA_DIR:dir,PILOT_IDS:'11,22,44',ADMIN_IDS:'11',OPEN_REGISTRATION:'false'},stdio:['ignore','pipe','pipe']});
  try{
  const port=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',c=>reject(Error('server exit '+c)));let s='';child.stdout.on('data',b=>{s+=b;const m=s.match(/puerto (\d+)/);if(m)resolve(m[1]);});});
  const base='http://127.0.0.1:'+port;
  function sign(id){const p=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id,first_name:'Test'})});const data=[...p].sort().map(([k,v])=>k+'='+v).join('\n');p.set('hash',createHmac('sha256',createHmac('sha256','WebAppData').update(token).digest()).update(data).digest('hex'));return p.toString();}
  const sessions=new Map();
  async function req(path,id,method='GET',body,override={}){const s=sessions.get(id),k=path.split('/').at(-1);const r=await fetch(base+path,{method,headers:{'x-telegram-init-data':id?sign(id):'','content-type':'application/json',...(s?.accountVersion?{'x-talvia-account':s.accountVersion}:{}),...(s?.revisions&&k in s.revisions?{'x-talvia-revision':String(s.revisions[k])}:{}),...override},...(body?{body:JSON.stringify(body)}:{})});const j=await r.json();if(path==='/api/me'&&method==='GET'&&r.ok)sessions.set(id,j);return [r.status,j];}
- assert.equal((await req('/health'))[1].version,'0.7.3');
+ assert.equal((await req('/health'))[1].version,'0.7.4');
  assert.equal((await req('/ready'))[1].ready,true);
  assert.equal((await req('/api/me'))[0],401);
  assert.equal((await req('/api/video'))[0],401);
@@ -113,5 +113,20 @@ test('flujo HTTP firmado, aislamiento, consentimiento y borrado', {timeout:20000
  assert.equal((await req('/api/me',22))[1].consented,false);
 
  let limited=false;for(let i=0;i<65;i++){const r=await req('/api/me',22);if(r[0]===429){limited=true;break;}}assert.equal(limited,true);
+ }finally{if(child.exitCode===null){child.kill();await new Promise(r=>child.once('exit',r));}rmSync(dir,{recursive:true,force:true});}
+});
+
+test('registro abierto sin ID previo; mantiene firma, consentimiento, roles y aprobación empresarial',{timeout:20000},async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'talvia-open-')),token='fake-open-token';
+ const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,BOT_TOKEN:token,PORT:'0',DATA_DIR:dir,PILOT_IDS:'11',ADMIN_IDS:'11',OPEN_REGISTRATION:'true'},stdio:['ignore','pipe','pipe']});
+ try{const port=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',c=>reject(Error('server exit '+c)));let s='';child.stdout.on('data',b=>{s+=b;const m=s.match(/puerto (\d+)/);if(m)resolve(m[1]);});});
+ const sessions=new Map();async function req(path,id,method='GET',data){const p=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id})});const signed=[...p].sort().map(([k,v])=>k+'='+v).join('\n');p.set('hash',createHmac('sha256',createHmac('sha256','WebAppData').update(token).digest()).update(signed).digest('hex'));const s=sessions.get(id);const r=await fetch('http://127.0.0.1:'+port+path,{method,headers:{'x-telegram-init-data':id?p.toString():'','content-type':'application/json',...(s?.accountVersion?{'x-talvia-account':s.accountVersion,'x-talvia-revision':String(s.revisions[path.split('/').at(-1)]||0)}:{})},...(data?{body:JSON.stringify(data)}:{})});const j=await r.json();if(path==='/api/me'&&r.ok)sessions.set(id,j);return [r.status,j];}
+ assert.equal((await req('/api/me',0))[0],401);
+ for(const id of [22,33]){const [status,me]=await req('/api/me',id);assert.equal(status,200);assert.equal(me.registrationOpen,true);assert.equal(me.consented,false);assert.equal((await req('/api/role',id,'POST',{role:'candidate'}))[0],403);assert.equal((await req('/api/consent',id,'POST',{accept:true}))[0],200);await req('/api/me',id);assert.equal((await req('/api/role',id,'POST',{role:'admin'}))[0],400);assert.equal((await req('/api/role',id,'POST',{role:id===22?'candidate':'company'}))[0],200);assert.equal((await req('/api/admin',id))[0],403);await req('/api/me',id);}
+ assert.deepEqual((await req('/api/me',22))[1].views,['candidate','help']);assert.equal((await req('/api/profile',22,'PUT',{name:'Ficticio',headline:'Backend'}))[0],200);
+ assert.equal((await req('/api/company',33,'PUT',{name:'Empresa ficticia',contact:'Prueba',description:''}))[0],200);assert.equal((await req('/api/me',33))[1].company.status,'pending');assert.equal((await req('/api/jobs',33,'POST',{title:'Backend',city:'Tala',description:'Prueba',salary:'',modality:'Remoto'}))[0],403);
+ assert.equal((await req('/api/consent',11,'POST',{accept:true}))[0],200);await req('/api/me',11);const list=(await req('/api/admin/companies',11))[1];assert.equal(list.items.length,1);const entry=list.items[0];assert.equal((await req('/api/admin/company-review',11,'POST',{ref:entry.ref,revision:entry.revision,status:'approved',reason:'Prueba ficticia'}))[0],200);
+ const job=await req('/api/jobs',33,'POST',{title:'Backend',city:'Tala',description:'Prueba',salary:'',modality:'Remoto'});assert.equal(job[0],201);assert.equal((await req('/api/jobs',22))[1].items[0].id,job[1].id);
+ const me=(await req('/api/me',22))[1];const sub=await req('/api/agent/submit',22,'POST',{job:job[1].id,jobRevision:0,profileRevision:me.revisions.profile,confirm:true});assert.equal(sub[0],200);assert.equal((await req('/api/agent/inbox?job='+job[1].id,33))[1].items[0].profile.name,'Ficticio');
  }finally{if(child.exitCode===null){child.kill();await new Promise(r=>child.once('exit',r));}rmSync(dir,{recursive:true,force:true});}
 });
