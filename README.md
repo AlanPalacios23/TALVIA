@@ -103,3 +103,6 @@ Seguimientos profesionales inequívocos con contexto reciente pasan a generació
 
 ## v0.7.13 — Chat natural por rol
 Saludos como Holaa llegan a Ollama para cuentas registradas y consentidas; admin y empresa reciben orientación de texto con funciones públicas por rol, sin acceso a datos ni acciones. Sin consentimiento se ofrece bienvenida local y registro. Opt-out por cuenta, límites globales y permisos intactos. Prueba aislada `node scripts/ai-check.mjs --roles --model=llama3.2:1b`. Antes de actualizar una instalación con AI_ENABLED=true apagar flag y reiniciar TALVIA solamente; después reactivar tras despliegue verificado.
+
+## v0.7.14 — Contexto por rol y cifras verificables
+Conversación de empresa y admin con hasta dos intercambios temporales, aislados por cuenta/generación/rol; comandos de borrado y opt-out intactos. «Resumen de operaciones» y preguntas acotadas sobre cantidades consultan agregados reales con control de titularidad sin enviar datos a Ollama. Validar candidato aislado con `node scripts/ai-check.mjs --generate --roles --role-context --model=llama3.2:1b`. Ver docs/RELEASE-0714.md.

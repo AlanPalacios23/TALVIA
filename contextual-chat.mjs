@@ -1,6 +1,6 @@
 import {canInterpret} from './chat-consent.mjs';
 import {memoryFields} from './professional-memory.mjs';
-export const contextualNotice='La conversación puede conservar hasta dos intercambios recientes de orientación en memoria temporal durante diez minutos. Ollama recibe ese contexto y los nombres de campos profesionales pendientes, no tu perfil completo, CV, documentos ni historial de candidaturas. Usa datos ficticios. /olvidar_chat limpia la sesión; /ia desactivar desactiva la conversación natural.';
+export const contextualNotice='La conversación puede conservar hasta dos intercambios recientes de orientación en memoria temporal durante diez minutos, separados por cuenta y rol. Ollama recibe ese contexto y, para candidatos, los nombres de campos profesionales pendientes; no recibe tu perfil completo, CV, documentos ni historial de candidaturas. Usa datos ficticios. /olvidar_chat limpia la sesión; /ia desactivar desactiva la conversación natural.';
 export const questionBank=Object.freeze({
  headline:['¿Qué puesto profesional te interesa y en qué área quieres trabajar?','¿Qué tipo de responsabilidades te gustaría tener en tu próximo empleo?'],
  experience:['Cuéntame un proyecto o trabajo ficticio: ¿qué hiciste y qué resultado obtuviste?','¿Qué responsabilidad profesional has tenido y qué aprendiste de ella?'],
