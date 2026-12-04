@@ -4,3 +4,4 @@
 .role-options{display:grid;gap:12px;margin-top:20px}.role-options button{background:var(--surface);color:var(--accent);border:1px solid var(--border);text-align:left;padding:18px}.role-options button span{display:block;color:var(--muted);font-size:13px;font-weight:400;margin-top:5px}#delete-unassigned{width:100%;margin-top:12px}
 
 #remove-cv,#refresh-admin{width:100%;margin-top:12px}#draft-notice{margin:8px 0;border-color:var(--accent)}
+.review-card{border:1px solid var(--border);border-radius:14px;padding:14px;margin:10px 0}.review-card h3{font-size:16px;margin:0 0 6px}.review-card p{white-space:pre-line;overflow-wrap:anywhere}.review-card button{margin:4px 6px 4px 0}#review-more,#refresh-company{width:100%;margin-top:12px}

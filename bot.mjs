@@ -1,7 +1,7 @@
 import {openStore} from './store.mjs'; import {PRIVACY_VERSION,isPilot} from './core.mjs';
 import {appUrl} from './config.mjs';
 import {heartbeat} from './observability.mjs';
-import {assist,topicOf,helpTopic} from './ai.mjs';
+import {assist,topicOf,helpTopic,inferTopic} from './ai.mjs';
 import {createLimiter} from './limits.mjs';
 import {roleFor,helpTopicsFor} from './roles.mjs';
 const token=process.env.BOT_TOKEN,url=appUrl(process.env.APP_URL); if(!token||!url||!url.startsWith('https://'))throw Error('Configura BOT_TOKEN y APP_URL HTTPS');const store=openStore();
@@ -21,7 +21,8 @@ async function handle(m){if(m.chat?.type!=='private'||!m.from)return;const id=m.
  if(text==='/privacidad')return send(id,'Piloto: registramos datos profesionales con tu autorización. No envíes INE, CURP, datos bancarios ni información sensible. Puedes eliminar tu perfil desde la Mini App; tus mensajes de Telegram requieren eliminación aparte.');
  if(m.document){if(role!=='candidate')return send(id,'El registro de CV es exclusivo de cuentas de candidato.');if(store.get(id)?.consent!==PRIVACY_VERSION)return send(id,'Antes de registrar tu CV, acepta el aviso desde la Mini App.');const d=m.document;if(!/\.pdf$/i.test(d.file_name||'')||d.mime_type!=='application/pdf'||!Number.isSafeInteger(d.file_size)||d.file_size<=0||d.file_size>10*1024*1024)return send(id,'Por ahora solo aceptamos PDF de hasta 10 MB.');if(typeof d.file_id!=='string'||!d.file_id)return send(id,'No se pudo identificar el documento. Vuelve a enviarlo.');if(!store.cv(id,{name:d.file_name.slice(0,240),size:d.file_size,fileId:d.file_id,status:'received'},{generation:record.generation}))return send(id,'El perfil cambió. Acepta el aviso de nuevo antes de registrar el CV.');return send(id,'CV registrado. En esta versión piloto guardamos la referencia del archivo en Telegram; todavía no extraemos su contenido. Completa tu perfil en la Mini App.');}
  if(text==='/ayuda')return send(id,'Abre TALVIA o usa /privacidad. Temas: '+helpTopicsFor(role).map(k=>'/ia '+k).join(', ')+'.');
- return send(id,'Usa /start para abrir tu espacio o /ia para consultar los temas de ayuda disponibles.');}
+ const inferred=inferTopic(text,helpTopicsFor(role));if(inferred)return aiHelp(id,inferred);
+ return send(id,'Usa /start para abrir tu espacio o /ia para consultar los temas de ayuda disponibles. Escribe una pregunta breve sin datos personales.');}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let stopping=false;
 for(const sig of ['SIGTERM','SIGINT'])process.once(sig,()=>{stopping=true;store.db.close();process.exit(0);});

@@ -4,6 +4,7 @@ import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {PRIVACY_VERSION} from './core.mjs';
 import {selectableRoles} from './roles.mjs';
+import {publicCompany,reviewTransition,reviewReason} from './company-review.mjs';
 export function openStore(dir=process.env.DATA_DIR||'./data'){
  mkdirSync(dir,{recursive:true,mode:0o700});chmodSync(dir,0o700);
  const path=join(dir,'recruitment.db');const db=new DatabaseSync(path);chmodSync(path,0o600);
@@ -26,6 +27,9 @@ export function openStore(dir=process.env.DATA_DIR||'./data'){
  selectRole(id,role,generation=null){if(!selectableRoles.includes(role))return false;return Number(db.prepare('UPDATE users SET role=?,updated=CURRENT_TIMESTAMP WHERE id=? AND consent=? AND (role IS NULL OR role=?) AND (? IS NULL OR generation=?)').run(role,String(id),PRIVACY_VERSION,role,generation,generation).changes)===1;},
  profile(id,p,e){return write('profile',id,p,e);},company(id,p,e){return write('company',id,p,e);},cv(id,p,e){return write('cv',id,p,e);},removeCv(id,e){return write('cv',id,null,e);},
  remove(id,generation=null){return Number(db.prepare('DELETE FROM users WHERE id=? AND (? IS NULL OR generation=?)').run(String(id),generation,generation).changes)===1;},
+ listCompanies(after='',limit=50){return db.prepare("SELECT id,generation,company,company_revision FROM users WHERE consent=? AND role='company' AND company IS NOT NULL AND generation>? ORDER BY generation LIMIT ?").all(PRIVACY_VERSION,after,limit).map(r=>({id:r.id,ref:r.generation,revision:r.company_revision,company:publicCompany(JSON.parse(r.company))}));},
+ companyByRef(ref){const r=db.prepare("SELECT id,generation,company,company_revision FROM users WHERE consent=? AND role='company' AND company IS NOT NULL AND generation=?").get(PRIVACY_VERSION,ref);return r?{id:r.id,ref:r.generation,revision:r.company_revision,company:publicCompany(JSON.parse(r.company))}:null;},
+ reviewCompany(ref,revision,status,reason){const row=this.companyByRef(ref);if(!row||row.revision!==revision||!reviewTransition(row.company.status,status))return false;const review=reviewReason(reason);return write('company',row.id,{...row.company,status,reviewReason:review,reviewedAt:new Date().toISOString()},{generation:ref,revision});},
  counts(){return db.prepare("SELECT count(*) AS users, count(CASE WHEN role='candidate' THEN 1 END) AS candidates, count(CASE WHEN role='company' THEN 1 END) AS companyAccounts, count(CASE WHEN role IS NULL THEN 1 END) AS unassigned, count(CASE WHEN role='company' AND company IS NOT NULL THEN 1 END) AS companies, count(CASE WHEN role='candidate' AND cv IS NOT NULL THEN 1 END) AS cvs FROM users WHERE consent=?").get(PRIVACY_VERSION);},
  ready(){return db.prepare('SELECT 1 AS ok FROM users LIMIT 1').get()!==undefined||db.prepare('SELECT 1 AS ok').get().ok===1;}
  };

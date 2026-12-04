@@ -19,7 +19,7 @@ test('flujo HTTP firmado, aislamiento, consentimiento y borrado', {timeout:20000
  function sign(id){const p=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id,first_name:'Test'})});const data=[...p].sort().map(([k,v])=>k+'='+v).join('\n');p.set('hash',createHmac('sha256',createHmac('sha256','WebAppData').update(token).digest()).update(data).digest('hex'));return p.toString();}
  const sessions=new Map();
  async function req(path,id,method='GET',body,override={}){const s=sessions.get(id),k=path.split('/').at(-1);const r=await fetch(base+path,{method,headers:{'x-telegram-init-data':id?sign(id):'','content-type':'application/json',...(s?.accountVersion?{'x-talvia-account':s.accountVersion}:{}),...(s?.revisions&&k in s.revisions?{'x-talvia-revision':String(s.revisions[k])}:{}),...override},...(body?{body:JSON.stringify(body)}:{})});const j=await r.json();if(path==='/api/me'&&method==='GET'&&r.ok)sessions.set(id,j);return [r.status,j];}
- assert.equal((await req('/health'))[1].version,'0.3.2');
+ assert.equal((await req('/health'))[1].version,'0.3.5');
  assert.equal((await req('/ready'))[1].ready,true);
  assert.equal((await req('/api/me'))[0],401);
  assert.equal((await req('/api/me',33))[0],403);
@@ -51,6 +51,16 @@ test('flujo HTTP firmado, aislamiento, consentimiento y borrado', {timeout:20000
  assert.equal((await req('/api/company',22,'PUT',{name:'Empresa',contact:'Test',description:''}))[0],403);
  assert.equal((await req('/api/company',11,'PUT',{name:'Empresa',contact:'Test',description:''}))[0],403);
  assert.equal((await req('/api/company',44,'PUT',{name:'Empresa',contact:'Test',description:''}))[0],200);
+ assert.equal((await req('/api/me',44))[1].company.status,'pending');
+ assert.equal((await req('/api/admin/companies',22))[0],403);
+ assert.equal((await req('/api/admin/companies',44))[0],403);
+ const list=(await req('/api/admin/companies',11))[1];assert.equal(list.items.length,1);assert.equal(list.items[0].id,undefined);
+ const entry=list.items[0];const review={ref:entry.ref,revision:entry.revision,status:'approved',reason:'Revisión ficticia'};
+ assert.equal((await req('/api/admin/company-review',44,'POST',review))[0],403);
+ assert.equal((await req('/api/admin/company-review',11,'POST',review))[0],200);
+ assert.equal((await req('/api/admin/company-review',11,'POST',review))[0],409);
+ assert.equal((await req('/api/me',44))[1].company.status,'approved');
+ assert.equal((await req('/api/company',44,'PUT',{name:'Empresa editada',contact:'Test',description:''}))[0],200);
  assert.equal((await req('/api/me',44))[1].company.status,'pending');
  assert.equal((await req('/api/me',22))[1].company,null);
  assert.deepEqual((await req('/api/me',44))[1].profile,{});
