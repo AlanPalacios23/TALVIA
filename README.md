@@ -1,0 +1,24 @@
+# TALVIA — v0.1.1 piloto técnico
+Conectamos talento. Transformamos futuros. Bot y Mini App para Telegram, sin dependencias npm ni API de IA de pago. Solo datos ficticios en el piloto. No es una aplicación lista para producción.
+
+## Inicio en Kali
+1. Usar Node.js >=22.13 (SQLite integrado experimental en Node 22). Crear bot con @BotFather, /newbot. Guardar token únicamente en `.env`.
+2. `cp .env.example .env && chmod 600 .env`. Configurar BOT_TOKEN, APP_URL HTTPS real, DATA_DIR y ADMIN_IDS (IDs numéricos de Telegram autorizados, separados por comas).
+3. `npm test`; `npm start` y en otra terminal `npm run bot`, o `pm2 start ecosystem.config.cjs`. No ejecutar dos instancias del bot. Si existe webhook previo, retirarlo antes de usar polling. No registrar token en GitHub.
+4. Configurar Cloudflare Tunnel para el hostname elegido hacia `http://127.0.0.1:18220` (o PORT elegido). El bot configura su botón automáticamente; también se puede configurar en BotFather con /setmenubutton. Abrir el bot y pulsar /start.
+
+## Incluido
+- Bot de Telegram con comandos /start, /perfil, /privacidad, /ayuda.
+- Mini App responsive, validación criptográfica de initData y caducidad de una hora.
+- Consentimiento piloto, edición persistente de perfil y eliminación del registro.
+- Registro de referencia de CV PDF hasta 10 MB desde chat, sin descarga ni extracción aún.
+- Solicitud de registro empresarial pendiente; no tiene acceso a datos de terceros.
+- Panel administrativo de conteos con allowlist de IDs; no habilitado por elección de rol.
+- Adaptador opcional de Ollama para pruebas de extracción de texto ficticio; no se conecta al flujo real en esta versión.
+
+## Pendiente antes de producción
+Migrar a PostgreSQL, backups cifrados, controles de acceso reforzados y MFA de staff, sesiones y rate limits, protección de documentos y escaneo, aviso de privacidad definitivo y responsable de datos, política de retención/borrado (incluidos backups), auditoría, pruebas con Telegram real, análisis PDF local y confirmación humana, vacantes, entrevistas, verificación empresarial, agentes, colas y pruebas de carga. El borrado del perfil no borra mensajes/archivos alojados por Telegram. El archivo SQLite tiene permisos restrictivos pero no cifrado a nivel de aplicación. No exponer Ollama a Internet. Revisar capacidad del equipo antes de desplegar junto a otras apps.
+
+## Referencias
+https://core.telegram.org/bots/webapps
+https://core.telegram.org/bots/api
