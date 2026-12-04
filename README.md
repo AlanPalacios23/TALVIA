@@ -67,3 +67,6 @@ Agente interno con autorización de 7 días, máximo 1–5 por 24 horas, criteri
 
 ## v0.6.9 — Seguimiento inteligente
 Etapas empresariales humanas, historial por candidatura, respuestas autorizadas por chat, avisos y recordatorio de inactividad de tres días. Ver docs/RELEASE-069.md.
+
+## v0.7.3 — Bloque profesional
+CV PDF determinista por Telegram, certificaciones y referencias declaradas privadas, ejercicios escritos y agenda de entrevista con confirmación. Ver docs/RELEASE-073.md. Aún no hay verificación externa, llamadas ni integración de calendarios.

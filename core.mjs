@@ -13,7 +13,7 @@ export function verifyInitData(raw, token, now=Math.floor(Date.now()/1000)) {
 }
 export function isAdmin(id, list=process.env.ADMIN_IDS||'') {return list.split(',').map(x=>x.trim()).includes(String(id));}
 export function cleanProfile(p) {
- const fields={name:120,city:120,headline:160,education:3000,experience:4000,skills:2000,salary:100,modality:100,contact:200,softSkills:1500,languages:500,availability:500}; const result={};
+ const fields={name:120,city:120,headline:160,education:3000,experience:4000,skills:2000,salary:100,modality:100,contact:200,softSkills:1500,languages:500,availability:500,certifications:2000,references:1500}; const result={};
  for(const [key,limit] of Object.entries(fields)){const value=p?.[key]??''; if(typeof value!=='string'||value.length>limit) throw Error(`Campo inválido: ${key}`); result[key]=value.trim();} return result;
 }
 export function cleanCompany(p){const result={}; for(const [k,n] of Object.entries({name:160,contact:200,description:2000})){if(typeof p?.[k]!=='string'||p[k].length>n)throw Error('Campo inválido');result[k]=p[k].trim();} if(!result.name||!result.contact)throw Error('Nombre y contacto requeridos');return result;}
