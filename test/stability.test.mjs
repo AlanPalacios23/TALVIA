@@ -17,8 +17,9 @@ test('flujo HTTP firmado, aislamiento, consentimiento y borrado', {timeout:20000
  const port=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',c=>reject(Error('server exit '+c)));let s='';child.stdout.on('data',b=>{s+=b;const m=s.match(/puerto (\d+)/);if(m)resolve(m[1]);});});
  const base='http://127.0.0.1:'+port;
  function sign(id){const p=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id,first_name:'Test'})});const data=[...p].sort().map(([k,v])=>k+'='+v).join('\n');p.set('hash',createHmac('sha256',createHmac('sha256','WebAppData').update(token).digest()).update(data).digest('hex'));return p.toString();}
- async function req(path,id,method='GET',body){const r=await fetch(base+path,{method,headers:{'x-telegram-init-data':id?sign(id):'','content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});return [r.status,await r.json()];}
- assert.equal((await req('/health'))[1].version,'0.3.1');
+ const sessions=new Map();
+ async function req(path,id,method='GET',body,override={}){const s=sessions.get(id),k=path.split('/').at(-1);const r=await fetch(base+path,{method,headers:{'x-telegram-init-data':id?sign(id):'','content-type':'application/json',...(s?.accountVersion?{'x-talvia-account':s.accountVersion}:{}),...(s?.revisions&&k in s.revisions?{'x-talvia-revision':String(s.revisions[k])}:{}),...override},...(body?{body:JSON.stringify(body)}:{})});const j=await r.json();if(path==='/api/me'&&method==='GET'&&r.ok)sessions.set(id,j);return [r.status,j];}
+ assert.equal((await req('/health'))[1].version,'0.3.2');
  assert.equal((await req('/ready'))[1].ready,true);
  assert.equal((await req('/api/me'))[0],401);
  assert.equal((await req('/api/me',33))[0],403);
@@ -39,8 +40,12 @@ test('flujo HTTP firmado, aislamiento, consentimiento y borrado', {timeout:20000
  assert.deepEqual((await req('/api/me',11))[1].views,['admin','help']);
  assert.equal((await req('/api/profile',22,'PUT',{name:'Ficticio',admin:true}))[0],200);
  assert.equal((await req('/api/me',22))[1].profile.name,'Ficticio');
+ assert.equal((await req('/api/profile',22,'PUT',{name:'Stale'},{'x-talvia-revision':'0'}))[0],409);
+ assert.equal((await req('/api/me',22))[1].profile.name,'Ficticio');
+ assert.equal((await req('/api/cv',22,'DELETE'))[0],200);
+ assert.equal((await req('/api/cv',44,'DELETE'))[0],403);
  assert.equal((await req('/api/profile',22,'PUT',{name:'x'.repeat(25000)}))[0],413);
- const wrong=await fetch(base+'/api/profile',{method:'PUT',headers:{'x-telegram-init-data':sign(22),'content-type':'text/plain'},body:'test'});assert.equal(wrong.status,415);
+ const wrong=await fetch(base+'/api/profile',{method:'PUT',headers:{'x-telegram-init-data':sign(22),'content-type':'text/plain','x-talvia-account':sessions.get(22).accountVersion,'x-talvia-revision':String(sessions.get(22).revisions.profile)},body:'test'});assert.equal(wrong.status,415);
  assert.equal((await req('/api/profile',44,'PUT',{name:'X'}))[0],403);
  assert.equal((await req('/api/profile',11,'PUT',{name:'X'}))[0],403);
  assert.equal((await req('/api/company',22,'PUT',{name:'Empresa',contact:'Test',description:''}))[0],403);

@@ -11,9 +11,13 @@ git cat-file -e "$old^{commit}"
 git merge-base --is-ancestor "$old" "$target"
 node --input-type=module -e 'import {loadLocalEnv,appUrl} from "./config.mjs";loadLocalEnv();appUrl(process.env.APP_URL);if(process.env.AI_ENABLED==="true")throw Error("desactiva IA antes de actualizar");'
 npm test
-npm run backup
+backup_output=$(npm run backup)
+printf '%s\n' "$backup_output"
+backup_path=$(printf '%s\n' "$backup_output" | tail -n 1)
+[[ -f "$backup_path" ]]
+npm run backup:verify -- "$backup_path"
 pm2 jlist | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{const p=JSON.parse(s);const names=p.map(x=>x.name).sort();if(JSON.stringify(names)!==JSON.stringify(["talvia-bot","talvia-miniapp"]))process.exit(1);});'
-rollback(){ echo "FAIL: rollback de código, se conservan datos";pm2 delete talvia-bot talvia-miniapp >/dev/null 2>&1 || true;git switch --detach "$old";pm2 start ecosystem.config.cjs;pm2 save; }
+rollback(){ trap - ERR;echo "FAIL: rollback de código, se conservan datos";pm2 delete talvia-bot talvia-miniapp >/dev/null 2>&1 || true;if git switch --detach "$old" && pm2 start ecosystem.config.cjs;then pm2 save || true;else echo 'ERROR: recuperación manual necesaria';fi;exit 1; }
 trap 'rollback' ERR
 pm2 stop talvia-bot talvia-miniapp
 pm2 delete talvia-bot talvia-miniapp
