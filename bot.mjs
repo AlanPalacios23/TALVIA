@@ -20,8 +20,8 @@ import {credentialDigest} from './dossier.mjs';
 import {isGreeting,roleWelcome,useRoleAssistant,roleAssistant} from './role-assistant.mjs';
 import {operationAnswer} from './role-operations.mjs';
 import {voiceSettings,voiceNotice,checkVoiceEngine,validateVoice,downloadVoice,transcribeVoice,createVoicePractice} from './voice-practice.mjs';
-import {speechSettings,synthesizeQuestion,sendSpokenQuestion} from './voice-output.mjs';
-import {voiceAdviceEnabled,adviceNotice,allowedTranscript,coachVoice} from './voice-coach.mjs';
+import {speechSettings,synthesizeQuestion,sendSpokenQuestion,synthesizeAdvice,sendSpokenAdvice} from './voice-output.mjs';
+import {voiceAdviceEnabled,adviceNotice,allowedTranscript,coachVoice,spokenAdviceEnabled} from './voice-coach.mjs';
 const token=process.env.BOT_TOKEN,url=appUrl(process.env.APP_URL); if(!token||!url||!url.startsWith('https://'))throw Error('Configura BOT_TOKEN y APP_URL HTTPS');const store=openStore(),notifications=openNotifications(store.db),jobs=openJobs(store.db),agent=openAgent(store.db,jobs),candidateChat=openCandidateChat(store.db,store,jobs,agent),presentation=openPresentation(store.db);
 async function api(method,p={}){const r=await fetch(`https://api.telegram.org/bot${token}/${method}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(p),signal:AbortSignal.timeout(40000)});const data=await r.json();if(!r.ok||!data.ok){const e=Error('Telegram: '+method+' '+r.status);e.status=r.status;e.retryAfter=data.parameters?.retry_after;throw e;}return data.result;}
 const menu={inline_keyboard:[[{text:'Abrir TALVIA',web_app:{url}}]]};
@@ -44,19 +44,21 @@ async function handle(m){if(m.chat?.type!=='private'||!m.from||m.from.is_bot||m.
 // Voice practice: only an explicit advice request may route reviewed text to local Ollama.
  if(['/cancelar','/voz cancelar','/ia desactivar'].includes(text))voicePractice.cancel(id);
  if(text==='/voz cancelar')return send(id,'Práctica de voz cancelada. No se guardó ningún resultado.');
- if(text==='/voz'||text==='/voz aceptar'||text==='/voz revisar aceptar'||text==='/voz repetir'||text==='/voz escuchar'||text==='/voz consejo'||m.voice){
+ if(text==='/voz'||text==='/voz aceptar'||text==='/voz revisar aceptar'||text==='/voz repetir'||text==='/voz escuchar'||text==='/voz consejo'||text==='/voz consejo escuchar'||m.voice){
   if(role!=='candidate'||record?.consent!==PRIVACY_VERSION)return send(id,'La práctica de voz requiere una cuenta de candidato y el aviso del piloto.');
   const vs=voiceSettings();if(!vs.enabled)return send(id,'Práctica de voz desactivada hasta validar el motor local. Puedes practicar por escrito.');
   const g=record.generation;
-  if(text==='/voz'){voicePractice.cancel(id);const advice=voiceAdviceEnabled();await send(id,voiceNotice+(speechSettings().enabled?' Puedes escuchar cada pregunta con /voz escuchar; la voz es sintética.':'')+(advice?'\n\n'+adviceNotice:''));voicePractice.offer(id,g,{advice});return;}
+  if(text==='/voz'){voicePractice.cancel(id);const advice=voiceAdviceEnabled();await send(id,voiceNotice+(speechSettings().enabled?' Puedes escuchar cada pregunta con /voz escuchar; la voz es sintética.':'')+(advice?'\n\n'+adviceNotice+(spokenAdviceEnabled()?' /voz consejo escuchar también autoriza generar y enviar una nota de voz sintética del consejo a tu chat privado de Telegram. Telegram conserva ese mensaje.':''):''));voicePractice.offer(id,g,{advice,spoken:spokenAdviceEnabled()});return;}
   if(text==='/voz aceptar'){try{await checkVoiceEngine(vs);}catch{return send(id,'Motor de voz aún no disponible.');}const question=voicePractice.accept(id,g);if(!question)return send(id,'Escribe /voz y lee el aviso antes de aceptar.');return send(id,'Pregunta 1 de 3: '+question+'\nEnvía una nota de voz OGG de hasta 60 segundos y 2 MB.');}
   if(text==='/voz revisar aceptar'||text==='/voz repetir'){const next=voicePractice.decide(id,g,text==='/voz revisar aceptar');if(!next)return send(id,'No hay transcripción pendiente. Usa /voz para comenzar.');return send(id,next.done?'Práctica completada. No se guardaron respuestas, notas ni calificaciones. Puedes repetirla cuando quieras.':'Siguiente nota de voz: '+next.question);}
-  if(text==='/voz consejo'){
+  if(text==='/voz consejo'||text==='/voz consejo escuchar'){
+   const spoken=text==='/voz consejo escuchar';
+   if(spoken&&(!spokenAdviceEnabled()||!voicePractice.spokenAllowed(id,g)))return send(id,'El consejo hablado no está habilitado o no fue anunciado en esta práctica. Reinicia con /voz para leer el aviso.');
    if(!voiceAdviceEnabled())return send(id,'Orientación IA de voz desactivada. Puedes continuar la práctica sin IA.');
    const review=voicePractice.review(id,g);if(!review||!allowedTranscript(review.transcript))return send(id,'Para pedir un consejo, revisa primero una transcripción ficticia breve (hasta 400 caracteres, sin datos personales). Si no es adecuada, usa /voz repetir o continúa sin consejo.');
    if(aiBusy||!conversation.available()||!aiQuota(id).ok)return send(id,'Motor local ocupado. Puedes pedir el consejo después o continuar la práctica.');
-   const eligible=()=>{const u=store.get(id);return u?.generation===g&&u.consent===PRIVACY_VERSION&&isPilot(id)&&roleFor(id,u)==='candidate'&&voiceAdviceEnabled()&&voicePractice.reviewCurrent(id,g,review.nonce);};
-   aiBusy=true;const work=conversation.start(id,async({signal,current})=>{await send(id,'Preparando una sugerencia privada de práctica. Puedes continuar sin ella o cancelar.');if(!current())return;const answer=await coachVoice(review.question,review.transcript,{signal});if(current())await send(id,'Consejo de práctica TALVIA AI (no es una evaluación):\n'+answer+'\n\n/voz revisar aceptar para continuar o /voz repetir.');},{eligible,onError:async()=>send(id,'No pude generar el consejo. Puedes continuar sin IA o volver a intentarlo.')});
+   const eligible=()=>{const u=store.get(id);return u?.generation===g&&u.consent===PRIVACY_VERSION&&isPilot(id)&&roleFor(id,u)==='candidate'&&voiceAdviceEnabled()&&voicePractice.reviewCurrent(id,g,review.nonce)&&(!spoken||(spokenAdviceEnabled()&&voicePractice.spokenAllowed(id,g)));};
+   aiBusy=true;const work=conversation.start(id,async({signal,current})=>{await send(id,'Preparando una sugerencia privada de práctica. Puedes continuar sin ella o cancelar.');if(!current())return;const answer=await coachVoice(review.question,review.transcript,{signal});if(!current())return;await send(id,'Consejo de práctica TALVIA AI (no es una evaluación):\n'+answer+'\n\n/voz revisar aceptar para continuar o /voz repetir.');if(spoken&&current()){try{const audio=await synthesizeAdvice(answer,{signal});if(current())await sendSpokenAdvice(token,id,audio,{signal});}catch{if(current())await send(id,'No pude entregar el consejo hablado. El texto anterior sigue disponible.');}}},{eligible,onError:async()=>send(id,'No pude generar el consejo. Puedes continuar sin IA o volver a intentarlo.')});
    if(!work){aiBusy=false;return;}void work.catch(()=>console.error('Orientación de voz: respuesta no enviada')).finally(()=>{aiBusy=false;});return;
   }
   if(text==='/voz escuchar'){
