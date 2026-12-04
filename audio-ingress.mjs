@@ -1,0 +1,26 @@
+import {createHash,randomUUID} from 'node:crypto';
+import {MAX_VOICE,validBrowserAudio} from './voice-practice.mjs';
+export const MAX_CHUNK=128*1024,MAX_CHUNKS=64;
+export function createAudioIngress({clock=Date.now,ttl=90000,capacity=20,lookup,submit}){
+ const rows=new Map();
+ function valid(r){const s=lookup(r.owner,r.generation,r.session);return !!(s&&s.state==='ready'&&s.revision===r.revision&&r.expires>clock());}
+ function prune(){for(const [id,r] of rows)if(!valid(r))rows.delete(id);}
+ function get(owner,g,session,id){prune();const r=rows.get(id);return r&&r.owner===String(owner)&&r.generation===g&&r.session===session?r:null;}
+ function view(r){return {id:r.id,next:r.parts.length,bytes:r.size,expires:r.expires};}
+ return {
+  prune,
+  begin(owner,g,session,revision,format){prune();const s=lookup(owner,g,session);if(!s||s.state!=='ready'||s.revision!==revision||!['ogg','webm','mp4'].includes(format))return null;
+   for(const r of rows.values())if(r.owner===String(owner)&&r.generation===g&&r.session===session){if(r.revision===revision&&r.format===format)return view(r);return null;}
+   if(rows.size>=capacity)return null;const r={id:randomUUID(),owner:String(owner),generation:g,session,revision,format,parts:[],hashes:[],size:0,expires:clock()+ttl};rows.set(r.id,r);return view(r);},
+  status(owner,g,session,id){const r=get(owner,g,session,id);return r?view(r):null;},
+  append(owner,g,session,id,seq,bytes){const r=get(owner,g,session,id);if(!r||!Number.isSafeInteger(seq)||seq<0||seq>=MAX_CHUNKS||!Buffer.isBuffer(bytes)||!bytes.length||bytes.length>MAX_CHUNK)return null;
+   const hash=createHash('sha256').update(bytes).digest('hex');if(seq<r.parts.length)return hash===r.hashes[seq]?view(r):null;
+   if(seq!==r.parts.length||r.size+bytes.length>MAX_VOICE)return null;
+   r.parts.push(Buffer.from(bytes));r.hashes.push(hash);r.size+=bytes.length;r.expires=clock()+ttl;return view(r);},
+  commit(owner,g,session,id,count){const r=get(owner,g,session,id);if(!r||!Number.isSafeInteger(count)||count<1||count!==r.parts.length)return false;
+   const bytes=Buffer.concat(r.parts,r.size);if(!validBrowserAudio(bytes,r.format))return false;
+   if(!submit(owner,g,session,r.revision,bytes,r.format))return false;rows.delete(id);return true;},
+  discard(owner,g,session,id){const r=get(owner,g,session,id);if(!r)return false;rows.delete(id);return true;},
+  discardSession(owner,g,session){for(const [id,r] of rows)if(r.owner===String(owner)&&r.generation===g&&r.session===session)rows.delete(id);}
+ };
+}
