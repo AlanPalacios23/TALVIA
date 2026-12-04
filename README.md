@@ -100,3 +100,6 @@ Presupuesto de 128 tokens en consulta inicial y 160 con contexto previo; instruc
 
 ## v0.7.12 — Orientación contextual directa
 Seguimientos profesionales inequívocos con contexto reciente pasan a generación breve en texto, sin clasificación JSON; consultas de cuenta y ambigüedades conservan el clasificador. Validación real aislada antes de desplegar; IA permanece apagada hasta PASS.
+
+## v0.7.13 — Chat natural por rol
+Saludos como Holaa llegan a Ollama para cuentas registradas y consentidas; admin y empresa reciben orientación de texto con funciones públicas por rol, sin acceso a datos ni acciones. Sin consentimiento se ofrece bienvenida local y registro. Opt-out por cuenta, límites globales y permisos intactos. Prueba aislada `node scripts/ai-check.mjs --roles --model=llama3.2:1b`. Antes de actualizar una instalación con AI_ENABLED=true apagar flag y reiniciar TALVIA solamente; después reactivar tras despliegue verificado.

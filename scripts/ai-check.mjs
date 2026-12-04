@@ -1,5 +1,6 @@
 import {aiSettings,listModels,assist,CPU_INFERENCE} from '../ai.mjs';
 import {classifyRequest} from '../conversation-ai.mjs';
+import {roleAssistant} from '../role-assistant.mjs';
 let stage='configuración';
 async function check(label,fn){stage=label;const start=performance.now();const out=await fn();console.log('PASS: '+label+' ('+((performance.now()-start)/1000).toFixed(1)+' s)');return out;}
 try{
@@ -7,6 +8,7 @@ try{
  if(override){const model=override.slice(8);if(!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,100}$/.test(model))throw Error('Modelo inválido');settings.model=model;}
  const live={...settings,enabled:true};
  await check('Ollama local y modelo disponible: '+settings.model,async()=>{if(!(await listModels(settings)).includes(settings.model))throw Error('Modelo no instalado');});
+ if(process.argv.includes('--roles')){for(const role of ['admin','company','candidate'])await check('saludo natural '+role,async()=>{const answer=await roleAssistant(role,'Holaa',{settings:live});console.log('Respuesta ficticia '+role+': '+answer);});}
  if(process.argv.includes('--generate')){
   console.log('Límite por inferencia: '+CPU_INFERENCE.timeoutMs/1000+' s; contexto '+CPU_INFERENCE.numCtx+'; máximo '+CPU_INFERENCE.conversationTokens+' tokens; seguimiento '+CPU_INFERENCE.followupTokens+' tokens (96 para orientación directa).');
   await check('generación de ayuda',()=>assist('ayuda',{settings:live}));
