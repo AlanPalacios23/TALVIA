@@ -20,4 +20,3 @@ export async function checkUpgrade(root,oldVersion){
  if((await tg('getWebhookInfo')).url)throw Error('Webhook activo; no iniciar polling');
  console.log('PASS: versión activa, PM2 aislado, configuración, clave, bot y dominio confirmados');
 }
-if(process.argv[1]&&process.argv[1].endsWith('/upgrade-check.mjs')){try{await checkUpgrade(process.argv[2],process.argv[3]);}catch{console.error('FAIL: preflight de actualización; revisa configuración, PM2, clave, versión activa y conectividad sin compartir secretos');process.exitCode=1;}}

@@ -36,7 +36,7 @@ old_version=$(git show "$old:package.json" | node -e 'let s="";process.stdin.on(
  npm test
  bash -n scripts/deploy-kali.sh
  node --check public/app.js
- node scripts/upgrade-check.mjs "$root" "$old_version"
+ node --input-type=module -e 'import {checkUpgrade} from "./scripts/upgrade-check.mjs";try{await checkUpgrade(process.argv[1],process.argv[2]);}catch{console.error("FAIL: preflight de actualización; revisa configuración, PM2, clave, versión activa y conectividad sin compartir secretos");process.exitCode=1;}' "$root" "$old_version"
 )
 if [[ "$mode" == --check ]]; then
  echo "PASS: candidato comprobado; no se detuvieron servicios ni se alteró HEAD activo."
