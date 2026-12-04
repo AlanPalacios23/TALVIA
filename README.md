@@ -106,3 +106,6 @@ Saludos como Holaa llegan a Ollama para cuentas registradas y consentidas; admin
 
 ## v0.7.14 — Contexto por rol y cifras verificables
 Conversación de empresa y admin con hasta dos intercambios temporales, aislados por cuenta/generación/rol; comandos de borrado y opt-out intactos. «Resumen de operaciones» y preguntas acotadas sobre cantidades consultan agregados reales con control de titularidad sin enviar datos a Ollama. Validar candidato aislado con `node scripts/ai-check.mjs --generate --roles --role-context --model=llama3.2:1b`. Ver docs/RELEASE-0714.md.
+
+## v0.7.15 — Práctica privada de entrevista por voz
+Código piloto, apagado por defecto. /voz → /voz aceptar → nota OGG de hasta 60 s y 2 MiB → transcripción local revisable → /voz revisar aceptar o /voz repetir. Tres preguntas, sin evaluación, sin persistir texto ni audio, sin enviar a Ollama ni empresas. Requiere ffmpeg y whisper-cli/modelo multilingüe local verificados, rutas absolutas; un trabajo local simultáneo. No habilitar hasta validar seguridad y rendimiento reales. No es llamada en vivo.
