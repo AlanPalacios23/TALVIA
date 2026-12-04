@@ -91,3 +91,6 @@ Conversación natural por defecto tras el aviso de registro, sin comando de acti
 
 ## v0.7.9 — Conversación contextual y preguntas dinámicas
 Orientación generativa de empleo, memoria temporal de hasta dos intercambios y preguntas profesionales adaptadas a campos pendientes, con confirmación explícita. Ver docs/RELEASE-079.md.
+
+## v0.7.10 — Perfil de inferencia CPU
+Contexto 2048, máximo 96 tokens de conversación, 64 de ayuda, retención 30 s y límite 150 s. `npm run ai:check -- --generate --model=llama3.2:1b` prueba un modelo instalado sin cambiar .env; usar el modelo definitivo solo si pasan las cinco verificaciones de generación. Comando exacto completar perfil usa preguntas dinámicas del backend sin inferencia. Beta ficticia, IA apagada hasta validación real. No altera Ollama compartido.
