@@ -2,7 +2,7 @@ import http from 'node:http';
 import {openInferenceGate} from './inference-gate.mjs';
 import {createVoiceEvents} from './voice-events.mjs';
 import {createLiveVoice,liveEnabled,LIVE_NOTICE} from './live-voice.mjs';
-import {MAX_VOICE} from './voice-practice.mjs';
+import {MAX_VOICE,transcribeVoice} from './voice-practice.mjs';
 import {createAudioIngress,MAX_CHUNK} from './audio-ingress.mjs';
 import {readFile} from 'node:fs/promises';
 import {verifyInitData,isAdmin,isPilot,registrationOpen,cleanProfile,cleanCompany,PRIVACY_VERSION} from './core.mjs';
@@ -22,7 +22,7 @@ const MAX_BODY=24000;let videoDownloads=0;
 const inferenceGate=openInferenceGate();
 const live=createLiveVoice({acquire:()=>inferenceGate.acquire(),eligible:(id,g)=>{const u=store.get(id);return !!(u&&u.generation===g&&u.consent===PRIVACY_VERSION&&isPilot(id)&&roleFor(id,u)==='candidate');}});
 const voiceEvents=createVoiceEvents({lookup:(...args)=>live.get(...args)});
-const ingress=createAudioIngress({lookup:(...args)=>live.get(...args),submit:(...args)=>live.upload(...args)});
+const ingress=createAudioIngress({lookup:(...args)=>live.get(...args),submit:(...args)=>live.upload(...args),preview:transcribeVoice,acquire:()=>inferenceGate.acquire()});
 const fragmentQuota=createLimiter({limit:180,windowMs:60000});
 const liveTimer=setInterval(()=>{live.prune();ingress.prune();},30000);liveTimer.unref();
 async function audioBody(req,limit=MAX_VOICE){
@@ -83,8 +83,8 @@ const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAl
   if(path==='/api/voice-live'&&req.method==='GET')return reply(res,200,{notice:LIVE_NOTICE});
   if(req.method!=='GET'&&req.headers['x-talvia-account']!==g)return reply(res,409,{error:'Actualiza tu cuenta'});
   if(path==='/api/voice-live'&&req.method==='POST'){const p=await body(req);const s=live.start(id,g,p.confirm,p.progressive===true);return s?reply(res,200,s):reply(res,409,{error:'No se inició la práctica'});}
-  const fragment=path.match(/^\/api\/voice-live\/([a-f0-9-]{36})\/fragments(?:\/([a-f0-9-]{36})(?:\/(\d{1,3}|commit))?)?$/);
-  if(fragment){const [,sid,fid,part]=fragment;if(!fid&&req.method==='POST'){const p=await body(req);const f=ingress.begin(id,g,sid,p.revision,p.format,p.key);return f?reply(res,200,f):reply(res,409,{error:'No se inició la carga'});}if(fid&&!part&&req.method==='GET'){const f=ingress.status(id,g,sid,fid);return f?reply(res,200,f):reply(res,404,{error:'Carga no disponible'});}if(fid&&!part&&req.method==='DELETE')return reply(res,ingress.discard(id,g,sid,fid)?200:404,{ok:true});if(fid&&part==='commit'&&req.method==='POST'){const p=await body(req);return reply(res,ingress.commit(id,g,sid,fid,p.count)?202:409,{ok:true});}if(fid&&part&&/^\d+$/.test(part)&&req.method==='PUT'){if(!ingress.status(id,g,sid,fid))return reply(res,404,{error:'Carga no disponible'});if(req.headers['content-type']!=='application/octet-stream')return reply(res,415,{error:'Formato inválido'});const bytes=await audioBody(req,MAX_CHUNK);const f=ingress.append(id,g,sid,fid,Number(part),bytes);return f?reply(res,200,f):reply(res,409,{error:'Fragmento inválido o fuera de orden'});}return reply(res,405,{error:'Método no permitido'});}
+  const fragment=path.match(/^\/api\/voice-live\/([a-f0-9-]{36})\/fragments(?:\/([a-f0-9-]{36})(?:\/(\d{1,3}|commit|preview|cancel-preview))?)?$/);
+  if(fragment){const [,sid,fid,part]=fragment;if(!fid&&req.method==='POST'){const p=await body(req);const f=ingress.begin(id,g,sid,p.revision,p.format,p.key);return f?reply(res,200,f):reply(res,409,{error:'No se inició la carga'});}if(fid&&!part&&req.method==='GET'){const f=ingress.status(id,g,sid,fid);return f?reply(res,200,f):reply(res,404,{error:'Carga no disponible'});}if(fid&&!part&&req.method==='DELETE')return reply(res,ingress.discard(id,g,sid,fid)?200:404,{ok:true});if(fid&&part==='preview'&&req.method==='POST'){const p=await body(req);return reply(res,p.confirm===true&&ingress.preview(id,g,sid,fid)?202:409,{ok:true});}if(fid&&part==='cancel-preview'&&req.method==='POST')return reply(res,ingress.cancelPreview(id,g,sid,fid)?200:404,{ok:true});if(fid&&part==='commit'&&req.method==='POST'){const p=await body(req);return reply(res,ingress.commit(id,g,sid,fid,p.count)?202:409,{ok:true});}if(fid&&part&&/^\d+$/.test(part)&&req.method==='PUT'){if(!ingress.status(id,g,sid,fid))return reply(res,404,{error:'Carga no disponible'});if(req.headers['content-type']!=='application/octet-stream')return reply(res,415,{error:'Formato inválido'});const bytes=await audioBody(req,MAX_CHUNK);const f=ingress.append(id,g,sid,fid,Number(part),bytes);return f?reply(res,200,f):reply(res,409,{error:'Fragmento inválido o fuera de orden'});}return reply(res,405,{error:'Método no permitido'});}
   const m=path.match(/^\/api\/voice-live\/([a-f0-9-]{36})(?:\/(audio|upload|action|events|part))?$/);if(!m)return reply(res,404,{error:'No encontrado'});
   const [,sid,action]=m;
   if(req.method==='GET'&&action==='events'){if(!live.get(id,g,sid))return reply(res,404,{error:'Sesión no disponible'});if(!voiceEvents.open(id,g,sid,res))return reply(res,429,{error:'Canal ocupado'});return;}
