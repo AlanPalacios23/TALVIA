@@ -112,3 +112,6 @@ Código piloto, apagado por defecto. /voz → /voz aceptar → nota OGG de hasta
 
 ## v0.7.16 — Consentimiento y entrega fiable de voz
 Se requiere aviso reciente de la misma cuenta y generación antes de aceptar. Durante una transcripción no se interrumpe por mensajes ordinarios; cancelación explícita sigue disponible. Solo se habilita revisar cuando Telegram confirma entrega; si falla, permite repetir sin avanzar. Diagnóstico de health distingue HTTPS, menú y latido. Prompt de seguimiento pide ejemplo hipotético cuando faltan datos. Voz sigue deshabilitada por defecto; validación de motor real pendiente.
+
+## v0.7.17 — Preguntas habladas locales
+/voz escuchar reproduce la pregunta vigente de una práctica aceptada mediante Piper y OGG/Opus. No sintetiza transcripciones ni contenido de candidatos. Texto disponible si falla, mismo límite de un trabajo local. `VOICE_TTS_ENABLED=false` por defecto; requiere `VOICE_PIPER_BIN`, `VOICE_PIPER_MODEL` y `VOICE_PIPER_CONFIG` absolutos. `npm run voice:check -- --synthesize` prueba solo síntesis; `--roundtrip` comprueba también Whisper con audio ficticio. No instala modelos ni contacta Telegram. Validar calidad, licencias de voz y rendimiento antes de habilitar. No es entrevista en tiempo real.

@@ -60,6 +60,7 @@ export function createVoicePractice({clock=Date.now,ttl=900000,capacity=50}={}){
   offer(id,g){prune();const key=String(id);rows.delete(key);while(rows.size>=capacity)rows.delete(rows.keys().next().value);rows.set(key,{generation:g,step:0,state:'notice',nonce:null,expires:clock()+ttl});},
   accept(id,g){const r=get(id,g);if(!r||r.state!=='notice')return null;r.state='waiting';renew(r);return practiceQuestions[0];},
   processing(id,g,nonce){const r=get(id,g);return !!(r?.state==='processing'&&(nonce===undefined||r.nonce===nonce));},
+  question(id,g){const r=get(id,g);return r?.state==='waiting'?practiceQuestions[r.step]:null;},
   active(id,g){const r=get(id,g);return !!(r&&r.state!=='notice');},
   cancel(id){rows.delete(String(id));},
   take(id,g){const r=get(id,g);if(!r||r.state!=='waiting')return null;r.state='processing';r.nonce=randomUUID();renew(r);return r.nonce;},

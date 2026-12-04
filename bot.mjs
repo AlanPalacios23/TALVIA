@@ -20,6 +20,7 @@ import {credentialDigest} from './dossier.mjs';
 import {isGreeting,roleWelcome,useRoleAssistant,roleAssistant} from './role-assistant.mjs';
 import {operationAnswer} from './role-operations.mjs';
 import {voiceSettings,voiceNotice,checkVoiceEngine,validateVoice,downloadVoice,transcribeVoice,createVoicePractice} from './voice-practice.mjs';
+import {speechSettings,synthesizeQuestion,sendSpokenQuestion} from './voice-output.mjs';
 const token=process.env.BOT_TOKEN,url=appUrl(process.env.APP_URL); if(!token||!url||!url.startsWith('https://'))throw Error('Configura BOT_TOKEN y APP_URL HTTPS');const store=openStore(),notifications=openNotifications(store.db),jobs=openJobs(store.db),agent=openAgent(store.db,jobs),candidateChat=openCandidateChat(store.db,store,jobs,agent),presentation=openPresentation(store.db);
 async function api(method,p={}){const r=await fetch(`https://api.telegram.org/bot${token}/${method}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(p),signal:AbortSignal.timeout(40000)});const data=await r.json();if(!r.ok||!data.ok){const e=Error('Telegram: '+method+' '+r.status);e.status=r.status;e.retryAfter=data.parameters?.retry_after;throw e;}return data.result;}
 const menu={inline_keyboard:[[{text:'Abrir TALVIA',web_app:{url}}]]};
@@ -42,20 +43,28 @@ async function handle(m){if(m.chat?.type!=='private'||!m.from||m.from.is_bot||m.
 // Voice practice is a separate, explicitly authorized candidate flow; never routes transcript to Ollama.
  if(['/cancelar','/voz cancelar','/ia desactivar'].includes(text))voicePractice.cancel(id);
  if(text==='/voz cancelar')return send(id,'Práctica de voz cancelada. No se guardó ningún resultado.');
- if(text==='/voz'||text==='/voz aceptar'||text==='/voz revisar aceptar'||text==='/voz repetir'||m.voice){
+ if(text==='/voz'||text==='/voz aceptar'||text==='/voz revisar aceptar'||text==='/voz repetir'||text==='/voz escuchar'||m.voice){
   if(role!=='candidate'||record?.consent!==PRIVACY_VERSION)return send(id,'La práctica de voz requiere una cuenta de candidato y el aviso del piloto.');
   const vs=voiceSettings();if(!vs.enabled)return send(id,'Práctica de voz desactivada hasta validar el motor local. Puedes practicar por escrito.');
   const g=record.generation;
-  if(text==='/voz'){voicePractice.cancel(id);await send(id,voiceNotice);voicePractice.offer(id,g);return;}
+  if(text==='/voz'){voicePractice.cancel(id);await send(id,voiceNotice+(speechSettings().enabled?' Puedes escuchar cada pregunta con /voz escuchar; la voz es sintética.':''));voicePractice.offer(id,g);return;}
   if(text==='/voz aceptar'){try{await checkVoiceEngine(vs);}catch{return send(id,'Motor de voz aún no disponible.');}const question=voicePractice.accept(id,g);if(!question)return send(id,'Escribe /voz y lee el aviso antes de aceptar.');return send(id,'Pregunta 1 de 3: '+question+'\nEnvía una nota de voz OGG de hasta 60 segundos y 2 MB.');}
   if(text==='/voz revisar aceptar'||text==='/voz repetir'){const next=voicePractice.decide(id,g,text==='/voz revisar aceptar');if(!next)return send(id,'No hay transcripción pendiente. Usa /voz para comenzar.');return send(id,next.done?'Práctica completada. No se guardaron respuestas, notas ni calificaciones. Puedes repetirla cuando quieras.':'Siguiente nota de voz: '+next.question);}
+  if(text==='/voz escuchar'){
+   const question=voicePractice.question(id,g),ss=speechSettings();if(!question)return send(id,'Inicia una práctica y revisa cualquier transcripción pendiente antes de escuchar la siguiente pregunta.');
+   if(!ss.enabled)return send(id,'La voz sintética todavía no está habilitada. Pregunta: '+question);
+   if(aiBusy||!conversation.available()||!aiQuota(id).ok)return send(id,'Motor local ocupado. Pregunta: '+question);
+   const eligible=()=>{const u=store.get(id);return u?.generation===g&&u.consent===PRIVACY_VERSION&&isPilot(id)&&roleFor(id,u)==='candidate'&&voiceSettings().enabled&&speechSettings().enabled&&voicePractice.question(id,g)===question;};
+   aiBusy=true;const work=conversation.start(id,async({signal,current})=>{await send(id,'Preparando pregunta hablada. Texto: '+question);if(!current())return;const audio=await synthesizeQuestion(question,{settings:ss,signal});if(current())await sendSpokenQuestion(token,id,audio,{signal});},{eligible,onError:async()=>send(id,'No pude generar o entregar el audio. Puedes responder a la pregunta escrita: '+question)});
+   if(!work){aiBusy=false;return;}void work.catch(()=>console.error('Síntesis: respuesta no enviada')).finally(()=>{aiBusy=false;});return;
+  }
   if(!voicePractice.active(id,g))return send(id,'Antes de enviar audio, escribe /voz y acepta el aviso.');
   if(aiBusy||!conversation.available()||!aiQuota(id).ok)return send(id,'Motor local ocupado. Intenta después.');
   let v;try{v=validateVoice(m.voice);}catch{return send(id,'Envía una nota de voz OGG de 1 a 60 segundos, máximo 2 MB.');}
   const nonce=voicePractice.take(id,g);if(!nonce)return send(id,'Revisa primero la transcripción pendiente o inicia otra práctica con /voz.');
   const eligible=()=>{const u=store.get(id);return u?.generation===g&&u.consent===PRIVACY_VERSION&&isPilot(id)&&roleFor(id,u)==='candidate'&&voiceSettings().enabled&&voicePractice.processing(id,g,nonce);};
   aiBusy=true;
-  const work=conversation.start(id,async({signal,current})=>{try{await send(id,'Transcribiendo localmente. No se enviará el audio a Ollama. /voz cancelar para salir.');if(!current())return;const bytes=await downloadVoice(token,v,{signal});const transcript=await transcribeVoice(bytes,{settings:vs,signal});if(!current())return;await send(id,'Transcripción automática; verifica el texto:\n'+transcript+'\n\n/voz revisar aceptar para continuar o /voz repetir para grabar otra nota.');if(current())voicePractice.finish(id,g,nonce,transcript);}finally{voicePractice.retry(id,g,nonce);}},{eligible,onError:async()=>send(id,'No pude transcribir esta nota. Puedes intentar otra o cancelar la práctica.')});
+  const work=conversation.start(id,async({signal,current})=>{await send(id,'Transcribiendo localmente. No se enviará el audio a Ollama. /voz cancelar para salir.');if(!current())return;const bytes=await downloadVoice(token,v,{signal});const transcript=await transcribeVoice(bytes,{settings:vs,signal});if(!current())return;await send(id,'Transcripción automática; verifica el texto:\n'+transcript+'\n\n/voz revisar aceptar para continuar o /voz repetir para grabar otra nota.');if(current())voicePractice.finish(id,g,nonce,transcript);},{eligible,onError:async()=>send(id,'No pude transcribir esta nota. Puedes intentar otra o cancelar la práctica.')});
   if(!work){aiBusy=false;voicePractice.retry(id,g,nonce);return;}void work.catch(()=>console.error('Voz: respuesta no enviada')).finally(()=>{voicePractice.retry(id,g,nonce);aiBusy=false;});return;
  }
 
