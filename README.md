@@ -70,3 +70,6 @@ Etapas empresariales humanas, historial por candidatura, respuestas autorizadas 
 
 ## v0.7.3 — Bloque profesional
 CV PDF determinista por Telegram, certificaciones y referencias declaradas privadas, ejercicios escritos y agenda de entrevista con confirmación. Ver docs/RELEASE-073.md. Aún no hay verificación externa, llamadas ni integración de calendarios.
+
+### Actualización del piloto instalado
+Usar docs/UPGRADE-KALI-073.md y el script del SHA candidato con --check antes de --apply; no hacer git pull sobre el servicio activo. Verificar respaldo cifrado y conservar flags de IA/autoaplicación apagados.

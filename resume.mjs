@@ -2,7 +2,7 @@ import {cleanProfile} from './core.mjs';
 // Small deterministic PDF generator, no external services, no stored output.
 const extra=new Map([...('€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ')].map((c,i)=>[c,[128,130,131,132,133,134,135,136,137,138,139,140,142,145,146,147,148,149,150,151,152,153,154,155,156,158,159][i]]));
 function hex(text){const bytes=[];for(const c of text.normalize('NFC')){const n=c.codePointAt(0);if(n>=32&&n<=126||n>=160&&n<=255)bytes.push(n);else if(extra.has(c))bytes.push(extra.get(c));else throw Error('El CV contiene caracteres no compatibles con el PDF. Revisa emojis o símbolos en tu perfil.');}return Buffer.from(bytes).toString('hex');}
-function wrap(text,max=55){const lines=[];for(const para of text.normalize('NFC').replace(/\r\n?/g,'\n').replace(/\t/g,' ').split('\n')){let line='';for(const word of para.trim().split(/\s+/)){for(const chunk of word.match(new RegExp('.{1,'+max+'}','gu'))||[]){if(line.length+chunk.length+1>max){lines.push(line);line='';}line+=(line?' ':'')+chunk;}}if(line)lines.push(line);}return lines;}
+function wrap(text,max=50){const lines=[];for(const para of text.normalize('NFC').replace(/\r\n?/g,'\n').replace(/\t/g,' ').split('\n')){let line='';for(const word of para.trim().split(/\s+/)){for(const chunk of word.match(new RegExp('.{1,'+max+'}','gu'))||[]){if(line.length+chunk.length+1>max){lines.push(line);line='';}line+=(line?' ':'')+chunk;}}if(line)lines.push(line);}return lines;}
 export function resumePdf(profile,{contact=false}={}){
  const p=cleanProfile(profile);if(!p.name||!p.headline)throw Error('Completa nombre y puesto antes de generar el CV.');
  const pages=[];let ops=[],y=0;
