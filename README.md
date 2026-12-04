@@ -55,3 +55,6 @@ Preferencias persistentes, comparación explicable de oportunidades, preguntas p
 
 ## v0.6.3 — Chat primero
 Candidatos solo ven Mi perfil y Ayuda. Búsqueda, preferencias, preguntas de perfil y candidaturas se operan por chat privado del bot. Empresa mantiene Vacantes y bandeja. Ver docs/RELEASE-063.md.
+
+## v0.6.4 — Presentación profesional opcional
+El bot solicita video MP4 ficticio de 45–60 s y hasta 15 MiB mediante /video. Perfil permite reproducción privada y retirada. «Postular 1 con video» autoriza compartir la versión exacta en una candidatura. Ver docs/RELEASE-064.md.

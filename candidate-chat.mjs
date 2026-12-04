@@ -3,6 +3,7 @@ import {isPilot,PRIVACY_VERSION} from './core.mjs';
 import {roleFor} from './roles.mjs';
 import {normalizeSearch} from './jobs.mjs';
 import {cleanPreferences,explainOpportunity} from './agent.mjs';
+import {openPresentation} from './presentation.mjs';
 const TTL=15*60*1000;
 const labels={name:'Nombre',headline:'Puesto',city:'Ciudad',education:'Estudios',experience:'Experiencia',skills:'Habilidades'};
 export function intent(text){
@@ -15,11 +16,12 @@ export function intent(text){
  if(['/mas','mas vacantes','ver mas'].includes(t))return {type:'more'};
  if(['/cancelar','cancelar'].includes(t))return {type:'cancel'};
  if(['/completar','completar perfil','completa mi perfil'].includes(t))return {type:'profile'};
- const action=t.match(/^\/?(postular|confirmar|retirar)\s+([a-z0-9]+)$/);if(action)return {type:action[1],value:action[2]};
+ const withVideo=t.match(/^\/?postular\s+(\d+)\s+con video$/);if(withVideo)return {type:'postular',value:withVideo[1],withVideo:true};const action=t.match(/^\/?(postular|confirmar|retirar)\s+([a-z0-9]+)$/);if(action)return {type:action[1],value:action[2]};
  return null;
 }
 export function openCandidateChat(db,store,jobs,agent,{clock=Date.now}={}){
  db.exec("CREATE TABLE IF NOT EXISTS candidate_chat(id TEXT PRIMARY KEY,generation TEXT NOT NULL,data TEXT NOT NULL,expires INTEGER NOT NULL); CREATE TRIGGER IF NOT EXISTS talvia_delete_candidate_chat AFTER DELETE ON users BEGIN DELETE FROM candidate_chat WHERE id=OLD.id; END;");
+ const presentation=openPresentation(db);
  function account(id){const u=store.get(id);return isPilot(id)&&u?.consent===PRIVACY_VERSION&&roleFor(id,u)==='candidate'?u:null;}
  function state(id,u){const r=db.prepare('SELECT data,expires FROM candidate_chat WHERE id=? AND generation=?').get(String(id),u.generation);return r&&r.expires>clock()?JSON.parse(r.data):null;}
  function save(id,u,s){if(account(id)?.generation!==u.generation)return false;db.prepare('INSERT INTO candidate_chat(id,generation,data,expires) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET generation=excluded.generation,data=excluded.data,expires=excluded.expires').run(String(id),u.generation,JSON.stringify(s),clock()+TTL);return true;}
@@ -34,7 +36,7 @@ export function openCandidateChat(db,store,jobs,agent,{clock=Date.now}={}){
   const result=items.slice(0,10);const remaining=items.length>10;const next=remaining?result.at(-1).id:page.next;
   save(id,u,{kind:'results',query,next,items:result.map(j=>({id:j.id,revision:j.revision,title:j.title,company:j.company}))});
   if(!result.length)return send(id,next?'No encontré coincidencias en estas páginas. Escribe «más vacantes» para continuar.':'No encontré vacantes internas con esos criterios. Puedes cambiar tus preferencias con /preferencias.');
-  await send(id,'Encontré estas oportunidades ficticias en TALVIA. Escribe «postular 1» (o el número correspondiente) para revisar el envío. No enviaré nada sin tu autorización.');
+  await send(id,'Encontré estas oportunidades ficticias en TALVIA. Escribe «postular 1» (o el número correspondiente) para revisar el envío. No enviaré nada sin tu autorización. Si tienes video de presentación, puedes escribir «postular 1 con video».');
   for(const [i,j] of result.entries())await send(id,[(i+1)+'. '+j.title,j.company+' · '+j.city+' · '+j.modality,j.salary||'Salario no publicado',j.description.slice(0,1000),...j.reasons,...j.questions].filter(Boolean).join('\n').slice(0,3500));
   if(next)await send(id,'Escribe «más vacantes» para seguir buscando.');
  }
@@ -49,15 +51,15 @@ export function openCandidateChat(db,store,jobs,agent,{clock=Date.now}={}){
   if(cmd?.type==='retirar'){const ref=s?.kind==='history'&&s.items[Number(cmd.value)-1];if(!ref){await send(id,'Consulta primero «mis postulaciones».');return true;}const code=randomBytes(4).toString('hex');save(id,u,{kind:'withdraw',ref,code});await send(id,'Para retirar el acceso futuro de la empresa, escribe /confirmar '+code+'.');return true;}
   if(cmd?.type==='postular'){const selected=s?.kind==='results'&&s.items[Number(cmd.value)-1];if(!selected){await send(id,'Primero escribe «búscame vacantes» y elige un número de los resultados.');return true;}if(!u.profile.name||!u.profile.headline){await send(id,'Completa tu nombre y puesto en Mi perfil antes de postularte.');return true;}
    const code=randomBytes(4).toString('hex');clear(id,u);
-   const preview=textProfile(u.profile);
-   await send(id,'Revisa los datos ficticios que compartirías con '+selected.company+' para '+selected.title+'. No se comparte tu contacto, CV ni ID de Telegram.');
+   const video=cmd.withVideo?presentation.metadata(id,u.generation):null;if(cmd.withVideo&&!video){await send(id,'No tienes un video de presentación registrado. Usa /video o postula sin video.');return true;}const preview=textProfile(u.profile);
+   await send(id,'Revisa los datos ficticios que compartirías con '+selected.company+' para '+selected.title+'. No se comparte tu contacto, CV ni ID de Telegram. '+(video?'Incluye tu video de '+video.duration+' segundos; puedes retirar el acceso desde Mi perfil.':'No incluye video.'));
    for(let i=0;i<preview.length;i+=3000)await send(id,preview.slice(i,i+3000));
-   save(id,u,{kind:'confirm',code,job:selected.id,jobRevision:selected.revision,profileRevision:u.revisions.profile});
+   save(id,u,{kind:'confirm',code,job:selected.id,jobRevision:selected.revision,profileRevision:u.revisions.profile,videoVersion:video?.version||null});
    await send(id,'Si autorizas el envío de estos datos, escribe /confirmar '+code+'. Para cancelar, escribe /cancelar. La autorización caduca en 15 minutos.');return true;
   }
   if(cmd?.type==='confirmar'){if(!s||!['confirm','withdraw'].includes(s.kind)||s.code!==cmd.value){await send(id,'Confirmación no válida o vencida. Vuelve a iniciar la acción.');return true;}clear(id,u);
    if(s.kind==='withdraw'){const ok=agent.withdraw(id,u.generation,s.ref);await send(id,ok?'Candidatura retirada. No podemos borrar copias que la empresa ya haya guardado.':'No se pudo retirar la candidatura.');return true;}
-   const ref=agent.submit(id,u.generation,s.job,s.jobRevision,s.profileRevision,true);await send(id,ref?'Candidatura enviada al espacio empresarial de TALVIA. Escribe «mis postulaciones» para consultarla.':'No se envió: la vacante o el perfil cambió, o ya no está disponible. Busca nuevamente.');return true;
+   const ref=agent.submit(id,u.generation,s.job,s.jobRevision,s.profileRevision,true,s.videoVersion||null);await send(id,ref?'Candidatura enviada al espacio empresarial de TALVIA. Escribe «mis postulaciones» para consultarla.':'No se envió: la vacante o el perfil cambió, o ya no está disponible. Busca nuevamente.');return true;
   }
   if(s?.kind==='preferences'&&!t.startsWith('/')){
    const d=s.data,n=normalizeSearch(t);

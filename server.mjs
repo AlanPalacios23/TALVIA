@@ -8,11 +8,12 @@ import {roleFor,viewsFor,selectableRoles,helpTopicsFor} from './roles.mjs';
 import {publicCompany,reviewStates,reviewReason} from './company-review.mjs';
 import {openJobs} from './jobs.mjs';
 import {openAgent} from './agent.mjs';
+import {openPresentation,downloadVideo} from './presentation.mjs';
 import {openNotifications} from './notifications.mjs';
 const token=process.env.BOT_TOKEN;if(!token)throw Error('Falta BOT_TOKEN');
-const store=openStore(),jobs=openJobs(store.db),agent=openAgent(store.db,jobs),notifications=openNotifications(store.db),take=createLimiter(),stats=metrics();
+const store=openStore(),jobs=openJobs(store.db),agent=openAgent(store.db,jobs),presentation=openPresentation(store.db),notifications=openNotifications(store.db),take=createLimiter(),stats=metrics();
 const files=new Map([['/',['index.html','text/html']],['/app.js',['app.js','text/javascript']],['/style.css',['style.css','text/css']]]);
-const MAX_BODY=24000;
+const MAX_BODY=24000;let videoDownloads=0;
 function expected(req,current,k){const generation=req.headers['x-talvia-account'];const raw=req.headers['x-talvia-revision'];if(typeof generation!=='string'||generation!==current?.generation||typeof raw!=='string'||!/^\d{1,15}$/.test(raw))throw fail(409,'El registro cambió. Actualiza antes de guardar.');const revision=Number(raw);if(revision!==current.revisions[k])throw fail(409,'Hay una versión más reciente. Actualiza antes de guardar.');return {generation,revision};}
 function reply(res,status,data){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(data));}
 function fail(status,message){return Object.assign(new Error(message),{httpStatus:status});}
@@ -33,16 +34,16 @@ const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAl
  const path=new URL(req.url,'http://localhost').pathname;
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
  res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');
- res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'");
- if(req.method==='GET'&&path==='/health')return reply(res,200,{ok:true,version:'0.6.3'});
- if(req.method==='GET'&&path==='/ready'){try{store.ready();return reply(res,200,{ready:true,version:'0.6.3'});}catch{return reply(res,503,{ready:false});}}
+ res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'self'");
+ if(req.method==='GET'&&path==='/health')return reply(res,200,{ok:true,version:'0.6.4'});
+ if(req.method==='GET'&&path==='/ready'){try{store.ready();return reply(res,200,{ready:true,version:'0.6.4'});}catch{return reply(res,503,{ready:false});}}
  if(req.method==='GET'&&files.has(path)){const [name,type]=files.get(path);const content=await readFile(new URL('./public/'+name,import.meta.url));res.writeHead(200,{'content-type':type+'; charset=utf-8','cache-control':'no-store'});return res.end(content);}
  if(!path.startsWith('/api/'))return reply(res,404,{error:'No encontrado'});
  let user;try{user=verifyInitData(req.headers['x-telegram-init-data'],token);}catch{return reply(res,401,{error:'Abre la Mini App desde Telegram o vuelve a abrirla.'});}
  const id=user.id;if(!isPilot(id))return reply(res,403,{error:'Piloto cerrado. Contacta al administrador para acceder.'});
  const quota=take(id);if(!quota.ok){res.setHeader('Retry-After',String(quota.retry));return reply(res,429,{error:'Demasiadas solicitudes. Intenta nuevamente en un minuto.'});}
  const current=store.get(id),role=roleFor(id,current),admin=role==='admin',consented=current?.consent===PRIVACY_VERSION;
- if(req.method==='GET'&&path==='/api/me')return reply(res,200,{consented,role,views:consented?viewsFor(role):[],helpTopics:helpTopicsFor(role),accountVersion:consented?current.generation:null,revisions:consented?current.revisions:null,profile:consented&&role==='candidate'?current.profile:{},company:consented&&role==='company'?publicCompany(current.company):null,cv:consented&&role==='candidate'&&current.cv?{name:current.cv.name,size:current.cv.size,status:current.cv.status,proposal:current.cv.status==='review'?current.cv.proposal:null}:null,admin,aiEnabled:process.env.AI_ENABLED==='true',displayName:user.first_name||''});
+ if(req.method==='GET'&&path==='/api/me')return reply(res,200,{consented,role,views:consented?viewsFor(role):[],helpTopics:helpTopicsFor(role),accountVersion:consented?current.generation:null,revisions:consented?current.revisions:null,profile:consented&&role==='candidate'?current.profile:{},company:consented&&role==='company'?publicCompany(current.company):null,cv:consented&&role==='candidate'&&current.cv?{name:current.cv.name,size:current.cv.size,status:current.cv.status,proposal:current.cv.status==='review'?current.cv.proposal:null}:null,presentation:consented&&role==='candidate'?presentation.metadata(id,current.generation):null,admin,aiEnabled:process.env.AI_ENABLED==='true',displayName:user.first_name||''});
  if(req.method==='POST'&&path==='/api/consent'){const p=await body(req);if(p.accept!==true)return reply(res,400,{error:'Se requiere aceptación explícita'});store.consent(id,PRIVACY_VERSION);return reply(res,200,{ok:true});}
  if(req.method==='DELETE'&&path==='/api/me'){if(!current)return reply(res,200,{ok:true});if(req.headers['x-talvia-account']!==current.generation||!store.remove(id,current.generation))return reply(res,409,{error:'El registro cambió. Actualiza antes de eliminar.'});return reply(res,200,{ok:true});}
  if(!consented)return reply(res,403,{error:'Acepta el aviso de privacidad primero'});
@@ -51,6 +52,15 @@ const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAl
  if(req.method==='PUT'&&path==='/api/company'){if(role!=='company')return reply(res,403,{error:'Función exclusiva de empresas'});const e=expected(req,current,'company');if(!store.company(id,{...cleanCompany(await body(req)),status:'pending'},e))return reply(res,409,{error:'El perfil cambió. Vuelve a abrir la aplicación.'});return reply(res,200,{ok:true});}
  if(req.method==='DELETE'&&path==='/api/cv'){if(role!=='candidate')return reply(res,403,{error:'Función exclusiva de candidatos'});const e=expected(req,current,'cv');if(!store.removeCv(id,e))return reply(res,409,{error:'El CV cambió. Actualiza antes de retirar.'});return reply(res,200,{ok:true});}
  if(path==='/api/notifications'){if(!['candidate','company'].includes(role))return reply(res,403,{error:'Sin permisos'});if(req.method==='GET')return reply(res,200,{enabled:notifications.enabled(id,current.generation)});if(req.method==='PUT'){if(req.headers['x-talvia-account']!==current.generation)return reply(res,409,{error:'Actualiza tu cuenta'});const p=await body(req);if(typeof p.enabled!=='boolean')return reply(res,400,{error:'Preferencia inválida'});if(!notifications.set(id,current.generation,p.enabled))return reply(res,409,{error:'Cuenta modificada'});return reply(res,200,{ok:true});}}
+ if(path==='/api/video'||path.startsWith('/api/video/submission/')){
+  const own=path==='/api/video',match=path.match(/^\/api\/video\/submission\/([a-f0-9-]{36})$/);
+  if((own&&role!=='candidate')||(!own&&(!match||role!=='company')))return reply(res,403,{error:'Sin permisos'});
+  if(own&&req.method==='DELETE'){if(req.headers['x-talvia-account']!==current.generation)return reply(res,409,{error:'Actualiza tu cuenta'});const p=await body(req);return reply(res,presentation.remove(id,current.generation,p.version)?200:409,{ok:true});}
+  if(req.method!=='GET')return reply(res,404,{error:'No encontrado'});
+  const resolve=()=>own?presentation.get(id,current.generation):presentation.companyVideo(id,current.generation,match[1]);const v=resolve();if(!v)return reply(res,404,{error:'Video no disponible'});
+  if(videoDownloads>=2)return reply(res,503,{error:'Video temporalmente ocupado'});
+  videoDownloads++;try{const bytes=await downloadVideo(token,v);if(resolve()?.version!==v.version)return reply(res,404,{error:'Video retirado'});res.writeHead(200,{'content-type':'video/mp4','content-length':bytes.length,'cache-control':'private, no-store','content-disposition':'inline'});return res.end(bytes);}catch{return reply(res,503,{error:'No se pudo cargar el video'});}finally{videoDownloads--;}
+ }
  if(path.startsWith('/api/agent')){
   if(role==='company'&&req.method==='GET'&&path==='/api/agent/inbox'){const key=new URL(req.url,'http://localhost').searchParams.get('job');const items=agent.companyInbox(id,current.generation,key||'');return items===null?reply(res,403,{error:'Vacante no disponible'}):reply(res,200,{items});}
   if(role!=='candidate')return reply(res,403,{error:'Función exclusiva de candidatos'});
@@ -59,7 +69,7 @@ const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAl
   if(req.method==='GET'&&path==='/api/agent/submissions')return reply(res,200,{items:agent.own(id,current.generation)});
   if(req.headers['x-talvia-account']!==current.generation)return reply(res,409,{error:'Actualiza tu cuenta'});
   if(req.method==='PUT'&&path==='/api/agent/preferences')return reply(res,agent.save(id,current.generation,await body(req))?200:409,{ok:true});
-  if(req.method==='POST'&&path==='/api/agent/submit'){const p=await body(req);if(typeof p.job!=='string'||!/^[a-f0-9-]{36}$/.test(p.job))return reply(res,400,{error:'Vacante inválida'});const ref=agent.submit(id,current.generation,p.job,p.jobRevision,p.profileRevision,p.confirm);return ref?reply(res,200,{ref}):reply(res,409,{error:'Confirma la candidatura, completa nombre y puesto y actualiza la vacante y perfil'});}
+  if(req.method==='POST'&&path==='/api/agent/submit'){const p=await body(req);if(typeof p.job!=='string'||!/^[a-f0-9-]{36}$/.test(p.job))return reply(res,400,{error:'Vacante inválida'});const ref=agent.submit(id,current.generation,p.job,p.jobRevision,p.profileRevision,p.confirm,p.videoVersion??null);return ref?reply(res,200,{ref}):reply(res,409,{error:'Confirma la candidatura, completa nombre y puesto y actualiza la vacante y perfil'});}
   const m=path.match(/^\/api\/agent\/submissions\/([a-f0-9-]{36})$/);if(req.method==='DELETE'&&m)return reply(res,agent.withdraw(id,current.generation,m[1])?200:409,{ok:true});
   return reply(res,404,{error:'No encontrado'});
  }

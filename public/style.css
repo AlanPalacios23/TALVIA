@@ -9,3 +9,4 @@
 #job-filters select{display:block;width:100%;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:inherit;font:inherit;margin-top:6px}#notify-toggle,#job-cancel{width:100%}
 #agent-form select{display:block;width:100%;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:inherit;font:inherit;margin-top:6px}#agent-more,#agent-profile{width:100%;margin:8px 0}
 #profile-chat{width:100%;margin:10px 0}#profile-summary{font-weight:650}#profile-preferences{white-space:pre-line}
+#video-player video,.review-card video{width:100%;max-height:360px;background:#000;border-radius:12px;margin:8px 0}#preview-video,#remove-video{width:100%;margin-top:8px}
