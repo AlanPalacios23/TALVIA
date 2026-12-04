@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createLiveVoice,liveEnabled} from '../live-voice.mjs';
+import {validBrowserAudio} from '../voice-practice.mjs';
+const audio=Buffer.from('OggSsynthetic fixture');
+const tick=()=>new Promise(r=>setImmediate(r));
+const setup=(opts={})=>createLiveVoice({enabled:()=>true,eligible:(id,g)=>id==='1'&&g==='g'||id==='2'&&g==='h',transcribe:async()=> 'Proyecto ficticio con una API.',coach:async()=> 'Describe tu acción y el resultado.',speakQuestion:async()=>audio,speakAdvice:async()=>audio,...opts});
+test('live session is disabled by default and requires explicit opt-in',()=>{
+ assert.equal(liveEnabled({}),false);
+ const flags=Object.fromEntries(['VOICE_LIVE_ENABLED','VOICE_COACH_TTS_ENABLED','VOICE_COACH_ENABLED','VOICE_PRACTICE_ENABLED','VOICE_TTS_ENABLED','AI_ENABLED'].map(k=>[k,'true']));
+ assert.equal(liveEnabled(flags),true);
+ for(const k of Object.keys(flags))assert.equal(liveEnabled({...flags,[k]:'false'}),false);
+ const v=setup();assert.equal(v.start(1,'g',false),null);assert.equal(v.start(1,'wrong',true),null);
+});
+test('supported audio signatures and bounded size',()=>{
+ assert.equal(validBrowserAudio(audio,'ogg'),true);
+ assert.equal(validBrowserAudio(Buffer.from([0x1a,0x45,0xdf,0xa3,0,0]),'webm'),true);
+ assert.equal(validBrowserAudio(Buffer.from('0000ftypabcd'),'mp4'),true);
+ assert.equal(validBrowserAudio(audio,'mp4'),false);
+ assert.equal(validBrowserAudio(Buffer.alloc(2*1024*1024+1),'ogg'),false);
+});
+test('private turn flow requires review, consent and revision',async()=>{
+ const v=setup();const s=v.start(1,'g',true),id=s.id;
+ assert.equal(v.get(2,'h',id),null);assert.equal(v.question(1,'g',id,0),true);await tick();
+ let x=v.get(1,'g',id);assert.equal(x.hasAudio,true);assert.deepEqual(v.audio(1,'g',id),audio);
+ assert.equal(v.upload(1,'g',id,0,audio,'ogg'),false);
+ assert.equal(v.upload(1,'g',id,x.revision,audio,'ogg'),true);await tick();
+ x=v.get(1,'g',id);assert.equal(x.state,'review');
+ assert.equal(v.review(1,'g',id,x.revision,x.transcript,false),false);
+ assert.equal(v.review(1,'g',id,x.revision,'user@example.com',true),false);
+ assert.equal(v.review(1,'g',id,x.revision,x.transcript,true),true);await tick();
+ x=v.get(1,'g',id);assert.equal(x.state,'answered');assert.equal(x.transcript,'');assert.ok(x.answer);assert.equal(v.audio(2,'h',id),null);
+ const next=v.advance(1,'g',id,x.revision);assert.equal(next.step,2);assert.equal(next.answer,'');assert.equal(next.hasAudio,false);
+});
+test('cancellation discards stale completion, and only one job runs at once',async()=>{
+ let resolve,signal;const v=setup({transcribe:async(_,o)=>{signal=o.signal;return new Promise(r=>resolve=r);}});
+ const a=v.start(1,'g',true),b=v.start(2,'h',true);
+ assert.equal(v.upload(1,'g',a.id,0,audio,'ogg'),true);
+ assert.equal(v.upload(2,'h',b.id,0,audio,'ogg'),false);
+ assert.equal(v.stop(1,'g',a.id),true);assert.equal(signal.aborted,true);
+ resolve('Respuesta ficticia.');await tick();
+ assert.equal(v.get(1,'g',a.id),null);
+ assert.equal(v.question(2,'h',b.id,0),true);await tick();
+});
+test('expired or revoked accounts cannot read audio or resume sessions',async()=>{
+ let now=0,allowed=true;const v=setup({clock:()=>now,ttl:100,eligible:()=>allowed});
+ const a=v.start(1,'g',true);now=100;assert.equal(v.get(1,'g',a.id),null);
+ const b=v.start(1,'g',true);allowed=false;assert.equal(v.audio(1,'g',b.id),null);assert.equal(v.get(1,'g',b.id),null);
+});
+test('text fallback survives failed speech synthesis',async()=>{
+ const v=setup({speakAdvice:async()=>{throw Error('Piper');}});const s=v.start(1,'g',true);
+ v.upload(1,'g',s.id,0,audio,'ogg');await tick();const x=v.get(1,'g',s.id);
+ v.review(1,'g',s.id,x.revision,x.transcript,true);await tick();
+ const y=v.get(1,'g',s.id);assert.equal(y.state,'answered');assert.equal(y.hasAudio,false);assert.ok(y.answer);
+});
