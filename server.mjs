@@ -17,7 +17,7 @@ import {openPresentation,downloadVideo} from './presentation.mjs';
 import {openNotifications} from './notifications.mjs';
 const token=process.env.BOT_TOKEN;if(!token)throw Error('Falta BOT_TOKEN');
 const store=openStore(),jobs=openJobs(store.db),agent=openAgent(store.db,jobs),presentation=openPresentation(store.db),notifications=openNotifications(store.db),take=createLimiter(),stats=metrics();const newRegistrationQuota=createLimiter({limit:30,windowMs:60000,maxKeys:1});
-const files=new Map([['/',['index.html','text/html']],['/app.js',['app.js','text/javascript']],['/voice-vad.mjs',['voice-vad.mjs','text/javascript']],['/style.css',['style.css','text/css']]]);
+const files=new Map([['/',['index.html','text/html']],['/app.js',['app.js','text/javascript']],['/voice-vad.mjs',['voice-vad.mjs','text/javascript']],['/voice-events.mjs',['voice-events.mjs','text/javascript']],['/style.css',['style.css','text/css']]]);
 const MAX_BODY=24000;let videoDownloads=0;
 const inferenceGate=openInferenceGate();
 const live=createLiveVoice({acquire:()=>inferenceGate.acquire(),eligible:(id,g)=>{const u=store.get(id);return !!(u&&u.generation===g&&u.consent===PRIVACY_VERSION&&isPilot(id)&&roleFor(id,u)==='candidate');}});
