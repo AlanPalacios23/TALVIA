@@ -85,3 +85,6 @@ Constancias PDF ficticias, revisión interna por administrador y autorización g
 
 ## v0.7.7 — Expediente integrado y conversación natural
 TALVIA 360 unifica el expediente visible por empresa/candidato y conversación natural opcional vía Ollama local, sin enviar documentos ni permitir al modelo ejecutar escrituras. Ver docs/RELEASE-077.md.
+
+## v0.7.8 — Asistente listo desde el registro
+Conversación natural por defecto tras el aviso de registro, sin comando de activación, opción de salida persistente. Procesamiento asíncrono acotado, cancelación de respuestas antiguas y recuperación sin IA. Ver docs/RELEASE-078.md.
