@@ -64,3 +64,6 @@ Preguntas guiadas, respuestas explícitas, confirmación y revisión de perfil. 
 
 ## v0.6.8 — Postulaciones autónomas autorizadas
 Agente interno con autorización de 7 días, máximo 1–5 por 24 horas, criterios estrictos, historial anti-duplicados y cola de avisos. Activación únicamente por chat, con confirmación explícita y AUTO_APPLY_ENABLED=true. Ver docs/RELEASE-068.md.
+
+## v0.6.9 — Seguimiento inteligente
+Etapas empresariales humanas, historial por candidatura, respuestas autorizadas por chat, avisos y recordatorio de inactividad de tres días. Ver docs/RELEASE-069.md.

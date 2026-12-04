@@ -19,7 +19,7 @@ test('flujo HTTP firmado, aislamiento, consentimiento y borrado', {timeout:20000
  function sign(id){const p=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id,first_name:'Test'})});const data=[...p].sort().map(([k,v])=>k+'='+v).join('\n');p.set('hash',createHmac('sha256',createHmac('sha256','WebAppData').update(token).digest()).update(data).digest('hex'));return p.toString();}
  const sessions=new Map();
  async function req(path,id,method='GET',body,override={}){const s=sessions.get(id),k=path.split('/').at(-1);const r=await fetch(base+path,{method,headers:{'x-telegram-init-data':id?sign(id):'','content-type':'application/json',...(s?.accountVersion?{'x-talvia-account':s.accountVersion}:{}),...(s?.revisions&&k in s.revisions?{'x-talvia-revision':String(s.revisions[k])}:{}),...override},...(body?{body:JSON.stringify(body)}:{})});const j=await r.json();if(path==='/api/me'&&method==='GET'&&r.ok)sessions.set(id,j);return [r.status,j];}
- assert.equal((await req('/health'))[1].version,'0.6.8');
+ assert.equal((await req('/health'))[1].version,'0.6.9');
  assert.equal((await req('/ready'))[1].ready,true);
  assert.equal((await req('/api/me'))[0],401);
  assert.equal((await req('/api/video'))[0],401);
@@ -82,6 +82,12 @@ test('flujo HTTP firmado, aislamiento, consentimiento y borrado', {timeout:20000
  const fresh=(await req('/api/me',22))[1];
  const sub=await req('/api/agent/submit',22,'POST',{job,jobRevision:1,profileRevision:fresh.revisions.profile,confirm:true});assert.equal(sub[0],200);
  assert.equal((await req('/api/agent/inbox?job='+job,44))[1].items[0].profile.name,'Ficticio');
+ const follow='/api/agent/followup/'+sub[1].ref;
+ assert.equal((await req(follow,44))[1].stage,'sent');
+ assert.equal((await req(follow,22,'POST',{revision:0,stage:'reviewing',message:''}))[0],403);
+ assert.equal((await req(follow,44,'POST',{revision:0,stage:'reviewing',message:'Revisión ficticia'}))[0],200);
+ assert.equal((await req(follow,22))[1].stage,'reviewing');
+ assert.equal((await req(follow,44,'POST',{revision:0,stage:'not_selected',message:''}))[0],409);
  assert.equal((await req('/api/agent/submissions/'+sub[1].ref,22,'DELETE'))[0],200);
  assert.equal((await req('/api/agent/inbox?job='+job,44))[1].items.length,0);
  assert.equal((await req('/api/jobs/'+job+'/apply',22,'POST',{}))[0],200);

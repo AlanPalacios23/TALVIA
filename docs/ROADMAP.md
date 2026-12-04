@@ -4,7 +4,7 @@ Mantener Mi perfil y Ayuda para candidato; chat como interfaz de búsqueda y rec
 | --- | --- | --- |
 | 0.6.5–0.6.7 | Memoria profesional, consulta IA, confirmación de cambios | Código piloto |
 | 0.6.8 | Búsqueda periódica y postulaciones bajo autorización revocable, límites explícitos y registro | Código piloto |
-| 0.6.9 | Seguimiento, notificaciones y estados | Pendiente |
+| 0.6.9 | Seguimiento, notificaciones y estados | Código piloto |
 | 0.7.0 | CV editable y exportación PDF | Pendiente |
 | 0.7.1 | Certificaciones y referencias autorizadas, revisión humana | Pendiente |
 | 0.7.2 | Ejercicios profesionales relacionados con puesto, revisión humana | Pendiente |
