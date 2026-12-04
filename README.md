@@ -1,4 +1,4 @@
-# TALVIA — v0.5.3 candidata piloto piloto técnico
+# TALVIA — v0.6.2 candidata piloto piloto técnico
 Conectamos talento. Transformamos futuros. Bot y Mini App para Telegram, sin dependencias npm ni API de IA de pago. Solo datos ficticios en el piloto. No es una aplicación lista para producción.
 
 ## Inicio en Kali
@@ -49,3 +49,6 @@ Análisis explícito de PDF ficticio con pdftotext y Ollama local, desactivado p
 
 ## v0.5.1–v0.5.3
 Filtros por texto, ciudad y modalidad con normalización de acentos; edición de vacantes abiertas sin intereses vigentes con control de revisión. Avisos Telegram opt-in, cola SQLite con reintentos limitados y limpieza al borrar cuenta. No se comparten perfiles ni datos de candidatos. Ver docs/RELEASE-053.md.
+
+## v0.6.2 — Agente personal (piloto)
+Preferencias persistentes, comparación explicable de oportunidades, preguntas por campos faltantes y envío manual autorizado de candidatura ficticia. No hay ranking de candidatos, decisiones automáticas de selección ni envíos autónomos. Ver docs/RELEASE-062.md.

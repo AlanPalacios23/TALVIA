@@ -7,9 +7,10 @@ import {metrics,botHealth} from './observability.mjs';
 import {roleFor,viewsFor,selectableRoles,helpTopicsFor} from './roles.mjs';
 import {publicCompany,reviewStates,reviewReason} from './company-review.mjs';
 import {openJobs} from './jobs.mjs';
+import {openAgent} from './agent.mjs';
 import {openNotifications} from './notifications.mjs';
 const token=process.env.BOT_TOKEN;if(!token)throw Error('Falta BOT_TOKEN');
-const store=openStore(),jobs=openJobs(store.db),notifications=openNotifications(store.db),take=createLimiter(),stats=metrics();
+const store=openStore(),jobs=openJobs(store.db),agent=openAgent(store.db,jobs),notifications=openNotifications(store.db),take=createLimiter(),stats=metrics();
 const files=new Map([['/',['index.html','text/html']],['/app.js',['app.js','text/javascript']],['/style.css',['style.css','text/css']]]);
 const MAX_BODY=24000;
 function expected(req,current,k){const generation=req.headers['x-talvia-account'];const raw=req.headers['x-talvia-revision'];if(typeof generation!=='string'||generation!==current?.generation||typeof raw!=='string'||!/^\d{1,15}$/.test(raw))throw fail(409,'El registro cambió. Actualiza antes de guardar.');const revision=Number(raw);if(revision!==current.revisions[k])throw fail(409,'Hay una versión más reciente. Actualiza antes de guardar.');return {generation,revision};}
@@ -33,8 +34,8 @@ const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAl
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
  res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');
  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'");
- if(req.method==='GET'&&path==='/health')return reply(res,200,{ok:true,version:'0.5.3'});
- if(req.method==='GET'&&path==='/ready'){try{store.ready();return reply(res,200,{ready:true,version:'0.5.3'});}catch{return reply(res,503,{ready:false});}}
+ if(req.method==='GET'&&path==='/health')return reply(res,200,{ok:true,version:'0.6.2'});
+ if(req.method==='GET'&&path==='/ready'){try{store.ready();return reply(res,200,{ready:true,version:'0.6.2'});}catch{return reply(res,503,{ready:false});}}
  if(req.method==='GET'&&files.has(path)){const [name,type]=files.get(path);const content=await readFile(new URL('./public/'+name,import.meta.url));res.writeHead(200,{'content-type':type+'; charset=utf-8','cache-control':'no-store'});return res.end(content);}
  if(!path.startsWith('/api/'))return reply(res,404,{error:'No encontrado'});
  let user;try{user=verifyInitData(req.headers['x-telegram-init-data'],token);}catch{return reply(res,401,{error:'Abre la Mini App desde Telegram o vuelve a abrirla.'});}
@@ -50,6 +51,18 @@ const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAl
  if(req.method==='PUT'&&path==='/api/company'){if(role!=='company')return reply(res,403,{error:'Función exclusiva de empresas'});const e=expected(req,current,'company');if(!store.company(id,{...cleanCompany(await body(req)),status:'pending'},e))return reply(res,409,{error:'El perfil cambió. Vuelve a abrir la aplicación.'});return reply(res,200,{ok:true});}
  if(req.method==='DELETE'&&path==='/api/cv'){if(role!=='candidate')return reply(res,403,{error:'Función exclusiva de candidatos'});const e=expected(req,current,'cv');if(!store.removeCv(id,e))return reply(res,409,{error:'El CV cambió. Actualiza antes de retirar.'});return reply(res,200,{ok:true});}
  if(path==='/api/notifications'){if(!['candidate','company'].includes(role))return reply(res,403,{error:'Sin permisos'});if(req.method==='GET')return reply(res,200,{enabled:notifications.enabled(id,current.generation)});if(req.method==='PUT'){if(req.headers['x-talvia-account']!==current.generation)return reply(res,409,{error:'Actualiza tu cuenta'});const p=await body(req);if(typeof p.enabled!=='boolean')return reply(res,400,{error:'Preferencia inválida'});if(!notifications.set(id,current.generation,p.enabled))return reply(res,409,{error:'Cuenta modificada'});return reply(res,200,{ok:true});}}
+ if(path.startsWith('/api/agent')){
+  if(role==='company'&&req.method==='GET'&&path==='/api/agent/inbox'){const key=new URL(req.url,'http://localhost').searchParams.get('job');const items=agent.companyInbox(id,current.generation,key||'');return items===null?reply(res,403,{error:'Vacante no disponible'}):reply(res,200,{items});}
+  if(role!=='candidate')return reply(res,403,{error:'Función exclusiva de candidatos'});
+  if(req.method==='GET'&&path==='/api/agent/preferences')return reply(res,200,agent.preferences(id,current.generation));
+  if(req.method==='GET'&&path==='/api/agent/shortlist'){const after=new URL(req.url,'http://localhost').searchParams.get('after')||'';if(after&&!/^[a-f0-9-]{36}$/.test(after))return reply(res,400,{error:'Cursor inválido'});return reply(res,200,agent.shortlist(id,current.generation,after));}
+  if(req.method==='GET'&&path==='/api/agent/submissions')return reply(res,200,{items:agent.own(id,current.generation)});
+  if(req.headers['x-talvia-account']!==current.generation)return reply(res,409,{error:'Actualiza tu cuenta'});
+  if(req.method==='PUT'&&path==='/api/agent/preferences')return reply(res,agent.save(id,current.generation,await body(req))?200:409,{ok:true});
+  if(req.method==='POST'&&path==='/api/agent/submit'){const p=await body(req);if(typeof p.job!=='string'||!/^[a-f0-9-]{36}$/.test(p.job))return reply(res,400,{error:'Vacante inválida'});const ref=agent.submit(id,current.generation,p.job,p.jobRevision,p.profileRevision,p.confirm);return ref?reply(res,200,{ref}):reply(res,409,{error:'Confirma la candidatura, completa nombre y puesto y actualiza la vacante y perfil'});}
+  const m=path.match(/^\/api\/agent\/submissions\/([a-f0-9-]{36})$/);if(req.method==='DELETE'&&m)return reply(res,agent.withdraw(id,current.generation,m[1])?200:409,{ok:true});
+  return reply(res,404,{error:'No encontrado'});
+ }
  if(path.startsWith('/api/jobs')){
   if(!['candidate','company'].includes(role))return reply(res,403,{error:'Función no disponible para tu rol'});
   if(req.method==='GET'&&path==='/api/jobs'&&role==='candidate'){const after=new URL(req.url,'http://localhost').searchParams.get('after')||'';if(after&&!/^[a-f0-9-]{36}$/.test(after))return reply(res,400,{error:'Cursor inválido'});const q=new URL(req.url,'http://localhost').searchParams;return reply(res,200,jobs.list(id,current.generation,after,{q:q.get('q')||'',city:q.get('city')||'',modality:q.get('modality')||''}));}
