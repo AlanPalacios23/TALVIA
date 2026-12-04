@@ -54,7 +54,7 @@ export async function transcribeVoice(bytes,{settings=voiceSettings(),signal,run
 export function createVoicePractice({clock=Date.now,ttl=900000,capacity=50}={}){
  const rows=new Map();
  function prune(){for(const [id,r] of rows)if(r.expires<=clock())rows.delete(id);}
- function get(id,g){prune();const key=String(id),r=rows.get(key);if(r&&r.generation!==g)return null; // A stale operation must never erase a newer account session.return r||null;}
+ function get(id,g){prune();const key=String(id),r=rows.get(key);if(r&&r.generation!==g)return null; /* A stale operation must never erase a newer account session. */return r||null;}
  function renew(r){r.expires=clock()+ttl;}
  return {prune,
   offer(id,g,{advice=false}={}){prune();const key=String(id);rows.delete(key);while(rows.size>=capacity)rows.delete(rows.keys().next().value);rows.set(key,{generation:g,step:0,state:'notice',nonce:null,advice:advice===true,transcript:null,expires:clock()+ttl});},
