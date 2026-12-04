@@ -6,8 +6,9 @@ import {join} from 'node:path';
 import {openStore} from '../store.mjs';
 import {openJobs} from '../jobs.mjs';
 import {openAgent} from '../agent.mjs';
+import {openCandidateChat} from '../candidate-chat.mjs';
 
-function fixture(fn){
+async function fixture(fn){
  const dir=mkdtempSync(join(tmpdir(),'talvia-ats-'));
  const previous=Object.fromEntries(['PILOT_IDS','ADMIN_IDS','OPEN_REGISTRATION'].map(k=>[k,process.env[k]]));
  Object.assign(process.env,{PILOT_IDS:'1,2,3,4',ADMIN_IDS:'',OPEN_REGISTRATION:'false'});
@@ -23,7 +24,7 @@ function fixture(fn){
   const submit=(id,key)=>a.submit(id,g(id),key,0,1,true);
   const ref=submit(2,job),ref2=submit(4,job2),ref3=submit(2,other);
   assert.ok(ref&&ref2&&ref3);
-  fn({s,j,a,g,job,job2,other,ref,ref2,ref3});
+  await fn({s,j,a,g,job,job2,other,ref,ref2,ref3});
  }finally{s.db.close();for(const [k,v] of Object.entries(previous)){if(v===undefined)delete process.env[k];else process.env[k]=v;}rmSync(dir,{recursive:true,force:true});}
 }
 test('ATS combines vacancy and interview filters without disclosing other companies',()=>fixture(({a,g,job,job2,other,ref})=>{
@@ -74,4 +75,18 @@ test('candidate can revoke an inactive grant without fresh profile revision; sta
  assert.equal(a.dossier.revoke(2,g(2),ref,1),true);
  assert.equal(a.dossier.revoke(2,g(2),ref,1),false);
  assert.equal(a.dossier.options(2,g(2)).submissions.find(x=>x.ref===ref).shared.revision,2);
+}));
+
+test('chat offer decision requires a confirmation code',()=>fixture(async({s,j,a,g,ref})=>{
+ const f=a.followup;f.update(1,g(1),ref,0,'reviewing','');f.update(1,g(1),ref,1,'offer','Oferta ficticia');
+ const chat=openCandidateChat(s.db,s,j,a);const out=[],send=async(_,message)=>out.push(message);
+ await chat.handle(2,'mis postulaciones',send);
+ const rows=a.own(2,g(2)).slice(0,20);const n=rows.findIndex(x=>x.ref===ref)+1;
+ await chat.handle(2,'aceptar oferta '+n,send);
+ const code=out.at(-1).match(/\/confirmar ([a-f0-9]+)/)[1];
+ assert.equal(f.detail(2,g(2),ref).stage,'offer');
+ await chat.handle(2,'/confirmar 00000000',send);
+ assert.equal(f.detail(2,g(2),ref).stage,'offer');
+ await chat.handle(2,'/confirmar '+code,send);
+ assert.equal(f.detail(2,g(2),ref).stage,'offer_accepted');
 }));
