@@ -17,7 +17,7 @@ export async function checkSpeechEngine(s=speechSettings()){
 }
 export function validSpokenAudio(bytes){return Buffer.isBuffer(bytes)&&bytes.length>32&&bytes.length<=MAX_VOICE&&bytes.subarray(0,4).toString()==='OggS'&&bytes.subarray(0,128).includes(Buffer.from('OpusHead'));}
 export async function synthesizeQuestion(question,options={}){
- if(!practiceQuestions.includes(question))throw Error('Pregunta no autorizada');
+ if(!(options.settings??speechSettings()).enabled||!practiceQuestions.includes(question))throw Error('Pregunta no autorizada');
  return synthesizeText(question,options);
 }
 export async function synthesizeAdvice(advice,{env=process.env,...options}={}){
