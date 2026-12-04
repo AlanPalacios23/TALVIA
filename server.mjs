@@ -1,22 +1,48 @@
-import http from 'node:http'; import {readFile} from 'node:fs/promises'; import {verifyInitData,isAdmin,isPilot,cleanProfile,cleanCompany,PRIVACY_VERSION} from './core.mjs'; import {openStore} from './store.mjs';
-const token=process.env.BOT_TOKEN; if(!token)throw Error('Falta BOT_TOKEN'); const store=openStore();
+import http from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {verifyInitData,isAdmin,isPilot,cleanProfile,cleanCompany,PRIVACY_VERSION} from './core.mjs';
+import {openStore} from './store.mjs';
+import {createLimiter} from './limits.mjs';
+const token=process.env.BOT_TOKEN;if(!token)throw Error('Falta BOT_TOKEN');
+const store=openStore(),take=createLimiter();
+const files=new Map([['/',['index.html','text/html']],['/app.js',['app.js','text/javascript']],['/style.css',['style.css','text/css']]]);
+const MAX_BODY=24000;
 function reply(res,status,data){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(data));}
-async function body(req){let chunks=[],size=0;for await(const x of req){size+=x.length;if(size>24000)throw Error('Solicitud demasiado grande');chunks.push(x);}return JSON.parse(Buffer.concat(chunks).toString()||'{}');}
-const files={'/':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/style.css':['style.css','text/css']};
-http.createServer(async(req,res)=>{try{
+function fail(status,message){return Object.assign(new Error(message),{httpStatus:status});}
+async function body(req){
+ if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||'')){req.resume();throw fail(415,'Se requiere JSON');}
+ if(Number(req.headers['content-length'])>MAX_BODY){req.resume();throw fail(413,'Solicitud demasiado grande');}
+ return new Promise((resolve,reject)=>{
+  let chunks=[],size=0,done=false;
+  const timer=setTimeout(()=>finish(fail(408,'Tiempo de solicitud agotado')),8000);timer.unref();
+  function finish(err,value){if(done)return;done=true;clearTimeout(timer);chunks=[];if(err)reject(err);else resolve(value);}
+  req.on('data',x=>{if(done)return;size+=x.length;if(size>MAX_BODY){finish(fail(413,'Solicitud demasiado grande'));return;}chunks.push(x);});
+  req.on('end',()=>{if(done)return;try{const p=JSON.parse(Buffer.concat(chunks).toString());if(!p||typeof p!=='object'||Array.isArray(p))throw Error();finish(null,p);}catch{finish(fail(400,'JSON inválido'));}});
+  req.on('error',()=>finish(fail(400,'Solicitud interrumpida')));
+  req.on('aborted',()=>finish(fail(400,'Solicitud interrumpida')));
+ });
+}
+const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAliveTimeout:5000,maxHeaderSize:20000},async(req,res)=>{try{
  const path=new URL(req.url,'http://localhost').pathname;
- res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'");
- if(req.method==='GET'&&path==='/health')return reply(res,200,{ok:true,version:'0.1.3'});
- if(req.method==='GET'&&files[path]){const [name,type]=files[path];const content=await readFile(new URL('./public/'+name,import.meta.url));res.writeHead(200,{'content-type':type+'; charset=utf-8','cache-control':'no-store'});return res.end(content);}
+ res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
+ res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');
+ res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'");
+ if(req.method==='GET'&&path==='/health')return reply(res,200,{ok:true,version:'0.1.4'});
+ if(req.method==='GET'&&path==='/ready'){try{store.ready();return reply(res,200,{ready:true,version:'0.1.4'});}catch{return reply(res,503,{ready:false});}}
+ if(req.method==='GET'&&files.has(path)){const [name,type]=files.get(path);const content=await readFile(new URL('./public/'+name,import.meta.url));res.writeHead(200,{'content-type':type+'; charset=utf-8','cache-control':'no-store'});return res.end(content);}
  if(!path.startsWith('/api/'))return reply(res,404,{error:'No encontrado'});
  let user;try{user=verifyInitData(req.headers['x-telegram-init-data'],token);}catch{return reply(res,401,{error:'Abre la Mini App desde Telegram o vuelve a abrirla.'});}
- const id=user.id; if(!isPilot(id))return reply(res,403,{error:'Piloto cerrado. Contacta al administrador para acceder.'}); const current=store.get(id); const admin=isAdmin(id);
- if(req.method==='GET'&&path==='/api/me')return reply(res,200,{consented:current?.consent===PRIVACY_VERSION,profile:current?.profile||{},company:current?.company||null,cv:current?.cv?{name:current.cv.name,size:current.cv.size,status:current.cv.status}:null,admin,displayName:user.first_name||''});
+ const id=user.id;if(!isPilot(id))return reply(res,403,{error:'Piloto cerrado. Contacta al administrador para acceder.'});
+ const quota=take(id);if(!quota.ok){res.setHeader('Retry-After',String(quota.retry));return reply(res,429,{error:'Demasiadas solicitudes. Intenta nuevamente en un minuto.'});}
+ const current=store.get(id),admin=isAdmin(id);
+ if(req.method==='GET'&&path==='/api/me')return reply(res,200,{consented:current?.consent===PRIVACY_VERSION,profile:current?.consent===PRIVACY_VERSION?current.profile:{},company:current?.consent===PRIVACY_VERSION?current.company:null,cv:current?.consent===PRIVACY_VERSION&&current.cv?{name:current.cv.name,size:current.cv.size,status:current.cv.status}:null,admin,displayName:user.first_name||''});
  if(req.method==='POST'&&path==='/api/consent'){const p=await body(req);if(p.accept!==true)return reply(res,400,{error:'Se requiere aceptación explícita'});store.consent(id,PRIVACY_VERSION);return reply(res,200,{ok:true});}
  if(req.method==='DELETE'&&path==='/api/me'){store.remove(id);return reply(res,200,{ok:true});}
  if(current?.consent!==PRIVACY_VERSION)return reply(res,403,{error:'Acepta el aviso de privacidad primero'});
- if(req.method==='PUT'&&path==='/api/profile'){store.profile(id,cleanProfile(await body(req)));return reply(res,200,{ok:true});}
- if(req.method==='PUT'&&path==='/api/company'){store.company(id,{...cleanCompany(await body(req)),status:'pending'});return reply(res,200,{ok:true});}
+ if(req.method==='PUT'&&path==='/api/profile'){if(!store.profile(id,cleanProfile(await body(req))))return reply(res,409,{error:'El perfil cambió. Vuelve a abrir la aplicación.'});return reply(res,200,{ok:true});}
+ if(req.method==='PUT'&&path==='/api/company'){if(!store.company(id,{...cleanCompany(await body(req)),status:'pending'}))return reply(res,409,{error:'El perfil cambió. Vuelve a abrir la aplicación.'});return reply(res,200,{ok:true});}
  if(req.method==='GET'&&path==='/api/admin'){if(!admin)return reply(res,403,{error:'Sin permisos'});return reply(res,200,store.counts());}
  return reply(res,404,{error:'No encontrado'});
- }catch(e){if(res.headersSent){res.destroy();return;}return reply(res,e?.code?.startsWith('SQLITE')||e?.code==='ERR_SQLITE_ERROR'?503:400,{error:'Solicitud inválida o no disponible'});}}).listen(Number(process.env.PORT||18220),'127.0.0.1',function(){console.log('Mini App local iniciada en puerto '+this.address().port);});
+ }catch(e){if(res.headersSent){res.destroy();return;}if(res.destroyed)return;const code=e?.httpStatus||((e?.code?.startsWith('SQLITE')||e?.code==='ERR_SQLITE_ERROR')?503:400);if(code===408||code===413)res.setHeader('Connection','close');return reply(res,code,{error:e?.httpStatus?e.message:'Solicitud inválida o no disponible'});}});
+server.listen(Number(process.env.PORT||18220),'127.0.0.1',function(){console.log('Mini App local iniciada en puerto '+this.address().port);});
+for(const sig of ['SIGTERM','SIGINT'])process.once(sig,()=>{server.close(()=>{store.db.close();process.exit(0);});server.closeIdleConnections();setTimeout(()=>{server.closeAllConnections();},3000).unref();});

@@ -1,4 +1,4 @@
-# TALVIA — v0.1.3 piloto técnico
+# TALVIA — v0.1.4 piloto técnico
 Conectamos talento. Transformamos futuros. Bot y Mini App para Telegram, sin dependencias npm ni API de IA de pago. Solo datos ficticios en el piloto. No es una aplicación lista para producción.
 
 ## Inicio en Kali
@@ -28,3 +28,6 @@ Consulta [docs/DEPLOY-KALI.md](docs/DEPLOY-KALI.md). El piloto queda cerrado por
 
 ## Estabilidad v0.1.3
 Configuración local autoritativa, URL oficial obligatoria, reintentos del bot, errores de red visibles, smoke ampliado e integración HTTP con datos ficticios. Para actualizar una instalación previa, usar [docs/UPDATE-013.md](docs/UPDATE-013.md); cambia el entrypoint PM2 y requiere recrear únicamente los dos procesos de TALVIA. No usar preflight con el puerto ocupado. IA sigue desactivada.
+
+## Estabilidad v0.1.4
+Consentimiento verificado en escrituras SQLite, límites por usuario autenticado, validación de JSON y tamaños, readiness SQLite, snapshot consistente e íntegro con `npm run backup`, pruebas de concurrencia y respaldo. El respaldo local es privado pero NO cifrado; solo datos ficticios. No es un respaldo fuera del servidor ni cumple por sí solo el borrado de datos históricos. Ver [actualización acumulada](docs/UPDATE-014.md). La protección perimetral, recuperación integral y cifrado siguen pendientes antes de producción.
