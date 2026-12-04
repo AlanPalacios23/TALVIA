@@ -1,4 +1,4 @@
-# TALVIA — v0.3.0 candidata piloto piloto técnico
+# TALVIA — v0.3.1 candidata piloto piloto técnico
 Conectamos talento. Transformamos futuros. Bot y Mini App para Telegram, sin dependencias npm ni API de IA de pago. Solo datos ficticios en el piloto. No es una aplicación lista para producción.
 
 ## Inicio en Kali
@@ -34,3 +34,6 @@ Consentimiento verificado en escrituras SQLite, límites por usuario autenticado
 
 ## Candidata acumulada v0.3.0
 Ver [notas de versión, actualización y validación](docs/RELEASE-030.md). AI_ENABLED=false por defecto; el modelo real se verifica en Kali. Los respaldos nuevos se cifran con AES-256-GCM y se verifican de forma aislada. Las notas v0.1.x anteriores son históricas. No ejecutar comandos de despliegue hasta autorizar actualización.
+
+## v0.3.1: cuentas por rol
+Candidato, empresa y administración son espacios exclusivos. Tras consentimiento, cuentas nuevas eligen candidato o empresa; la elección persistente no se cambia desde la app. Admin se deriva únicamente de ADMIN_IDS y PILOT_IDS, nunca de una elección del usuario. Los perfiles antiguos de un solo tipo se migran automáticamente; los mixtos eligen su espacio sin borrar datos históricos del otro, que quedan inaccesibles por la API. Eliminar el registro borra ambos tipos y permite una nueva elección no administrativa. La migración SQLite es aditiva; realizar respaldo antes de actualizar. La versión activa en Kali no cambia hasta autorización. Ver [roles](docs/ROLES-031.md).
