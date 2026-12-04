@@ -53,3 +53,22 @@ test('text fallback survives failed speech synthesis',async()=>{
  v.review(1,'g',s.id,x.revision,x.transcript,true);await tick();
  const y=v.get(1,'g',s.id);assert.equal(y.state,'answered');assert.equal(y.hasAudio,false);assert.ok(y.answer);
 });
+
+test('interrupt preserves session and blocks stale output until work releases its lease',async()=>{
+ let finish,signal,locked=false;const v=setup({acquire:()=>{if(locked)return null;locked=true;return ()=>{locked=false;};},transcribe:async(_,o)=>{signal=o.signal;return new Promise(r=>finish=r);}});
+ const s=v.start(1,'g',true);assert.equal(v.upload(1,'g',s.id,0,audio,'ogg'),true);
+ const running=v.get(1,'g',s.id);assert.equal(v.interrupt(2,'h',s.id,running.revision),null);
+ assert.equal(v.interrupt(1,'g',s.id,0),null);
+ const resumed=v.interrupt(1,'g',s.id,running.revision);assert.equal(resumed.state,'ready');assert.equal(signal.aborted,true);assert.equal(locked,true);
+ assert.equal(v.question(1,'g',s.id,resumed.revision),false);
+ finish('Stale result');await tick();assert.equal(locked,false);assert.equal(v.get(1,'g',s.id).transcript,'');
+ assert.equal(v.question(1,'g',s.id,resumed.revision),true);await tick();assert.equal(v.get(1,'g',s.id).hasAudio,true);
+});
+test('interrupting coaching restores reviewed transcript without delivering stale advice',async()=>{
+ let finish;const v=setup({coach:async()=>new Promise(r=>finish=r)});const s=v.start(1,'g',true);
+ v.upload(1,'g',s.id,0,audio,'ogg');await tick();const review=v.get(1,'g',s.id);
+ v.review(1,'g',s.id,review.revision,review.transcript,true);
+ const interrupted=v.interrupt(1,'g',s.id,v.get(1,'g',s.id).revision);
+ assert.equal(interrupted.state,'review');assert.equal(interrupted.transcript,review.transcript);
+ finish('Stale advice');await tick();assert.equal(v.get(1,'g',s.id).answer,'');
+});
