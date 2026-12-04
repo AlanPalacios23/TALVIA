@@ -1,4 +1,4 @@
-# TALVIA — v0.1.1 piloto técnico
+# TALVIA — v0.1.2 piloto técnico
 Conectamos talento. Transformamos futuros. Bot y Mini App para Telegram, sin dependencias npm ni API de IA de pago. Solo datos ficticios en el piloto. No es una aplicación lista para producción.
 
 ## Inicio en Kali
@@ -22,3 +22,6 @@ Migrar a PostgreSQL, backups cifrados, controles de acceso reforzados y MFA de s
 ## Referencias
 https://core.telegram.org/bots/webapps
 https://core.telegram.org/bots/api
+
+## Despliegue controlado v0.1.2
+Consulta [docs/DEPLOY-KALI.md](docs/DEPLOY-KALI.md). El piloto queda cerrado por defecto: `PILOT_IDS` contiene los IDs permitidos; `/id` devuelve al usuario su propio ID para solicitar acceso. `ADMIN_IDS` no sustituye el acceso al piloto. `npm run preflight` comprueba requisitos locales y la identidad del bot sin imprimir el token. `npm run smoke` valida la respuesta local y el rechazo de solicitudes sin autenticar. No usar CV reales.

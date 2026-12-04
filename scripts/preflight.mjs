@@ -1,0 +1,26 @@
+import {statSync,accessSync,constants} from 'node:fs';
+import net from 'node:net';
+import {DatabaseSync} from 'node:sqlite';
+import {spawnSync} from 'node:child_process';
+function assert(v,msg){if(!v)throw new Error(msg);console.log('PASS:',msg);}
+async function telegram(method,token){try{const r=await fetch('https://api.telegram.org/bot'+token+'/'+method,{signal:AbortSignal.timeout(12000)});const j=await r.json();if(!r.ok||!j.ok)throw Error();return j.result;}catch{throw Error('Telegram no confirmó '+method+'; comprueba token y conectividad');}}
+try{
+ const [major,minor,patch]=process.versions.node.split('.').map(Number);
+ assert(major>22||(major===22&&(minor>13||minor===13&&patch>=0)),'Node >= 22.13');
+ assert((statSync('.env').mode&0o077)===0,'.env privado (chmod 600)');
+ const token=process.env.BOT_TOKEN||'';
+ assert(/^\d+:[A-Za-z0-9_-]+$/.test(token),'Formato de token válido');
+ const url=new URL(process.env.APP_URL||'');
+ assert(url.protocol==='https:'&&!url.username&&!url.password&&!url.hash,'APP_URL HTTPS sin credenciales');
+ const port=Number(process.env.PORT||18220);
+ assert(Number.isInteger(port)&&port>1023&&port<65536,'Puerto válido');
+ for(const key of ['PILOT_IDS','ADMIN_IDS'])assert((process.env[key]||'').split(',').every(x=>!x.trim()||/^[1-9]\d*$/.test(x.trim())),key+' contiene solo IDs numéricos');
+ assert(process.env.AI_ENABLED!=='true','IA deshabilitada para piloto');
+ const db=new DatabaseSync(':memory:');db.close();console.log('PASS: SQLite disponible');
+ const pm2=spawnSync('pm2',['--version'],{stdio:'ignore',timeout:10000});assert(pm2.status===0,'PM2 disponible');
+ await new Promise((resolve,reject)=>{const s=net.createServer();s.once('error',()=>reject(Error('Puerto ocupado; no detengas servicios ajenos')));s.listen(port,'127.0.0.1',()=>s.close(resolve));});console.log('PASS: Puerto local disponible');
+ const me=await telegram('getMe',token);
+ assert(me.is_bot&&me.username?.toLowerCase()===(process.env.EXPECTED_BOT_USERNAME||'TalviaMXBot').toLowerCase(),'Identidad del bot confirmada');
+ const hook=await telegram('getWebhookInfo',token);assert(!hook.url,'Sin webhook previo (modo polling)');
+ console.log('Preflight aprobado. No se han iniciado servicios.');
+}catch(e){console.error('FAIL:', e instanceof TypeError?'Configuración inválida':e.message);process.exitCode=1;}

@@ -17,3 +17,6 @@ export function cleanProfile(p) {
  for(const [key,limit] of Object.entries(fields)){const value=p?.[key]??''; if(typeof value!=='string'||value.length>limit) throw Error(`Campo inválido: ${key}`); result[key]=value.trim();} return result;
 }
 export function cleanCompany(p){const result={}; for(const [k,n] of Object.entries({name:160,contact:200,description:2000})){if(typeof p?.[k]!=='string'||p[k].length>n)throw Error('Campo inválido');result[k]=p[k].trim();} if(!result.name||!result.contact)throw Error('Nombre y contacto requeridos');return result;}
+
+// Closed-by-default pilot access. Telegram ID comes from verified initData or bot message.
+export function isPilot(id,list=process.env.PILOT_IDS||''){return Number.isSafeInteger(Number(id))&&Number(id)>0&&list.split(',').map(x=>x.trim()).includes(String(id));}
