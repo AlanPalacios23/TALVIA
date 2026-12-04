@@ -57,8 +57,10 @@ export function createVoicePractice({clock=Date.now,ttl=900000,capacity=50}={}){
  function get(id,g){prune();const key=String(id),r=rows.get(key);if(r&&r.generation!==g){rows.delete(key);return null;}return r||null;}
  function renew(r){r.expires=clock()+ttl;}
  return {prune,
-  begin(id,g){prune();const key=String(id);rows.delete(key);while(rows.size>=capacity)rows.delete(rows.keys().next().value);rows.set(key,{generation:g,step:0,state:'waiting',nonce:null,expires:clock()+ttl});return practiceQuestions[0];},
-  active(id,g){return !!get(id,g);},
+  offer(id,g){prune();const key=String(id);rows.delete(key);while(rows.size>=capacity)rows.delete(rows.keys().next().value);rows.set(key,{generation:g,step:0,state:'notice',nonce:null,expires:clock()+ttl});},
+  accept(id,g){const r=get(id,g);if(!r||r.state!=='notice')return null;r.state='waiting';renew(r);return practiceQuestions[0];},
+  processing(id,g,nonce){const r=get(id,g);return !!(r?.state==='processing'&&(nonce===undefined||r.nonce===nonce));},
+  active(id,g){const r=get(id,g);return !!(r&&r.state!=='notice');},
   cancel(id){rows.delete(String(id));},
   take(id,g){const r=get(id,g);if(!r||r.state!=='waiting')return null;r.state='processing';r.nonce=randomUUID();renew(r);return r.nonce;},
   finish(id,g,nonce,text){const r=get(id,g);if(!r||r.state!=='processing'||r.nonce!==nonce||typeof text!=='string'||!text.trim()||text.length>1600)return false;r.state='review';renew(r);return true;},

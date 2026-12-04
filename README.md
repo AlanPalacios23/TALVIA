@@ -109,3 +109,6 @@ Conversación de empresa y admin con hasta dos intercambios temporales, aislados
 
 ## v0.7.15 — Práctica privada de entrevista por voz
 Código piloto, apagado por defecto. /voz → /voz aceptar → nota OGG de hasta 60 s y 2 MiB → transcripción local revisable → /voz revisar aceptar o /voz repetir. Tres preguntas, sin evaluación, sin persistir texto ni audio, sin enviar a Ollama ni empresas. Requiere ffmpeg y whisper-cli/modelo multilingüe local verificados, rutas absolutas; un trabajo local simultáneo. No habilitar hasta validar seguridad y rendimiento reales. No es llamada en vivo.
+
+## v0.7.16 — Consentimiento y entrega fiable de voz
+Se requiere aviso reciente de la misma cuenta y generación antes de aceptar. Durante una transcripción no se interrumpe por mensajes ordinarios; cancelación explícita sigue disponible. Solo se habilita revisar cuando Telegram confirma entrega; si falla, permite repetir sin avanzar. Diagnóstico de health distingue HTTPS, menú y latido. Prompt de seguimiento pide ejemplo hipotético cuando faltan datos. Voz sigue deshabilitada por defecto; validación de motor real pendiente.
