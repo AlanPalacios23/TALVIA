@@ -50,22 +50,24 @@ export async function transcribeVoice(bytes,{settings=voiceSettings(),signal,run
   const text=(await readFile(p,'utf8')).trim();if(!text||text.length>1600)throw Error('Transcripción vacía o extensa');return text;
  }finally{await rm(dir,{recursive:true,force:true});}
 }
-// Temporary session; no SQLite writes, no audio or transcript retained after completion.
+// Temporary session; optional transcript in RAM only until review ends, no SQLite writes.
 export function createVoicePractice({clock=Date.now,ttl=900000,capacity=50}={}){
  const rows=new Map();
  function prune(){for(const [id,r] of rows)if(r.expires<=clock())rows.delete(id);}
  function get(id,g){prune();const key=String(id),r=rows.get(key);if(r&&r.generation!==g){rows.delete(key);return null;}return r||null;}
  function renew(r){r.expires=clock()+ttl;}
  return {prune,
-  offer(id,g){prune();const key=String(id);rows.delete(key);while(rows.size>=capacity)rows.delete(rows.keys().next().value);rows.set(key,{generation:g,step:0,state:'notice',nonce:null,expires:clock()+ttl});},
+  offer(id,g,{advice=false}={}){prune();const key=String(id);rows.delete(key);while(rows.size>=capacity)rows.delete(rows.keys().next().value);rows.set(key,{generation:g,step:0,state:'notice',nonce:null,advice:advice===true,transcript:null,expires:clock()+ttl});},
   accept(id,g){const r=get(id,g);if(!r||r.state!=='notice')return null;r.state='waiting';renew(r);return practiceQuestions[0];},
   processing(id,g,nonce){const r=get(id,g);return !!(r?.state==='processing'&&(nonce===undefined||r.nonce===nonce));},
   question(id,g){const r=get(id,g);return r?.state==='waiting'?practiceQuestions[r.step]:null;},
   active(id,g){const r=get(id,g);return !!(r&&r.state!=='notice');},
   cancel(id){rows.delete(String(id));},
   take(id,g){const r=get(id,g);if(!r||r.state!=='waiting')return null;r.state='processing';r.nonce=randomUUID();renew(r);return r.nonce;},
-  finish(id,g,nonce,text){const r=get(id,g);if(!r||r.state!=='processing'||r.nonce!==nonce||typeof text!=='string'||!text.trim()||text.length>1600)return false;r.state='review';renew(r);return true;},
+  finish(id,g,nonce,text){const r=get(id,g);if(!r||r.state!=='processing'||r.nonce!==nonce||typeof text!=='string'||!text.trim()||text.length>1600)return false;r.state='review';r.transcript=r.advice&&text.length<=400?text:null;renew(r);return true;},
+  review(id,g){const r=get(id,g);return r?.state==='review'&&r.advice&&r.transcript?{nonce:r.nonce,question:practiceQuestions[r.step],transcript:r.transcript}:null;},
+  reviewCurrent(id,g,nonce){const r=get(id,g);return !!(r?.state==='review'&&r.advice&&r.transcript&&r.nonce===nonce);},
   retry(id,g,nonce){const r=get(id,g);if(!r||r.state!=='processing'||r.nonce!==nonce)return false;r.state='waiting';r.nonce=null;renew(r);return true;},
-  decide(id,g,accept){const r=get(id,g);if(!r||r.state!=='review')return null;r.state='waiting';r.nonce=null;renew(r);if(accept)r.step++;if(r.step===practiceQuestions.length){rows.delete(String(id));return {done:true};}return {done:false,question:practiceQuestions[r.step]};}
+  decide(id,g,accept){const r=get(id,g);if(!r||r.state!=='review')return null;r.state='waiting';r.nonce=null;r.transcript=null;renew(r);if(accept)r.step++;if(r.step===practiceQuestions.length){rows.delete(String(id));return {done:true};}return {done:false,question:practiceQuestions[r.step]};}
  };
 }

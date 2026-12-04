@@ -1,8 +1,11 @@
 import {voiceSettings,checkVoiceEngine,practiceQuestions,transcribeVoice} from '../voice-practice.mjs';
 import {speechSettings,checkSpeechEngine,synthesizeQuestion} from '../voice-output.mjs';
+import {coachVoice} from '../voice-coach.mjs';
+import {aiSettings} from '../ai.mjs';
 let stage='configuración';
 async function check(name,fn){stage=name;const t=performance.now();const out=await fn();console.log('PASS: '+name+' ('+((performance.now()-t)/1000).toFixed(1)+' s)');return out;}
 try{
+ if(process.argv.includes('--coach')){const answer=await check('orientación IA de respuesta ficticia',()=>coachVoice(practiceQuestions[0],'En un proyecto ficticio desarrollé una API y documenté las pruebas.',{settings:{...aiSettings(),enabled:true}}));console.log('Consejo ficticio: '+answer);}
  const stt={...voiceSettings(),enabled:true},tts={...speechSettings(),enabled:true};
  const synth=process.argv.includes('--synthesize'),roundtrip=process.argv.includes('--roundtrip');
  if(!synth||roundtrip)await check('Whisper y ffmpeg disponibles',()=>checkVoiceEngine(stt));
