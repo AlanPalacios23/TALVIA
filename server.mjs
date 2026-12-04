@@ -1,5 +1,6 @@
 import http from 'node:http';
 import {openInferenceGate} from './inference-gate.mjs';
+import {createVoiceEvents} from './voice-events.mjs';
 import {createLiveVoice,liveEnabled,LIVE_NOTICE} from './live-voice.mjs';
 import {MAX_VOICE} from './voice-practice.mjs';
 import {createAudioIngress,MAX_CHUNK} from './audio-ingress.mjs';
@@ -20,6 +21,7 @@ const files=new Map([['/',['index.html','text/html']],['/app.js',['app.js','text
 const MAX_BODY=24000;let videoDownloads=0;
 const inferenceGate=openInferenceGate();
 const live=createLiveVoice({acquire:()=>inferenceGate.acquire(),eligible:(id,g)=>{const u=store.get(id);return !!(u&&u.generation===g&&u.consent===PRIVACY_VERSION&&isPilot(id)&&roleFor(id,u)==='candidate');}});
+const voiceEvents=createVoiceEvents({lookup:(...args)=>live.get(...args)});
 const ingress=createAudioIngress({lookup:(...args)=>live.get(...args),submit:(...args)=>live.upload(...args)});
 const fragmentQuota=createLimiter({limit:180,windowMs:60000});
 const liveTimer=setInterval(()=>{live.prune();ingress.prune();},30000);liveTimer.unref();
@@ -83,8 +85,9 @@ const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAl
   if(path==='/api/voice-live'&&req.method==='POST'){const p=await body(req);const s=live.start(id,g,p.confirm);return s?reply(res,200,s):reply(res,409,{error:'No se inició la práctica'});}
   const fragment=path.match(/^\/api\/voice-live\/([a-f0-9-]{36})\/fragments(?:\/([a-f0-9-]{36})(?:\/(\d{1,3}|commit))?)?$/);
   if(fragment){const [,sid,fid,part]=fragment;if(!fid&&req.method==='POST'){const p=await body(req);const f=ingress.begin(id,g,sid,p.revision,p.format,p.key);return f?reply(res,200,f):reply(res,409,{error:'No se inició la carga'});}if(fid&&!part&&req.method==='GET'){const f=ingress.status(id,g,sid,fid);return f?reply(res,200,f):reply(res,404,{error:'Carga no disponible'});}if(fid&&!part&&req.method==='DELETE')return reply(res,ingress.discard(id,g,sid,fid)?200:404,{ok:true});if(fid&&part==='commit'&&req.method==='POST'){const p=await body(req);return reply(res,ingress.commit(id,g,sid,fid,p.count)?202:409,{ok:true});}if(fid&&part&&/^\d+$/.test(part)&&req.method==='PUT'){if(!ingress.status(id,g,sid,fid))return reply(res,404,{error:'Carga no disponible'});if(req.headers['content-type']!=='application/octet-stream')return reply(res,415,{error:'Formato inválido'});const bytes=await audioBody(req,MAX_CHUNK);const f=ingress.append(id,g,sid,fid,Number(part),bytes);return f?reply(res,200,f):reply(res,409,{error:'Fragmento inválido o fuera de orden'});}return reply(res,405,{error:'Método no permitido'});}
-  const m=path.match(/^\/api\/voice-live\/([a-f0-9-]{36})(?:\/(audio|upload|action))?$/);if(!m)return reply(res,404,{error:'No encontrado'});
+  const m=path.match(/^\/api\/voice-live\/([a-f0-9-]{36})(?:\/(audio|upload|action|events))?$/);if(!m)return reply(res,404,{error:'No encontrado'});
   const [,sid,action]=m;
+  if(req.method==='GET'&&action==='events'){if(!live.get(id,g,sid))return reply(res,404,{error:'Sesión no disponible'});if(!voiceEvents.open(id,g,sid,res))return reply(res,429,{error:'Canal ocupado'});return;}
   if(req.method==='GET'&&!action){const s=live.get(id,g,sid);return s?reply(res,200,s):reply(res,404,{error:'Sesión caducada o no disponible'});}
   if(req.method==='GET'&&action==='audio'){const bytes=live.audio(id,g,sid);if(!bytes)return reply(res,404,{error:'Audio no disponible'});res.writeHead(200,{'content-type':'audio/ogg','content-length':bytes.length,'cache-control':'private, no-store'});return res.end(bytes);}
   if(req.method==='DELETE'&&!action){ingress.discardSession(id,g,sid);return reply(res,live.stop(id,g,sid)?200:404,{ok:true});}
@@ -148,4 +151,4 @@ const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAl
  return reply(res,404,{error:'No encontrado'});
  }catch(e){if(res.headersSent){res.destroy();return;}if(res.destroyed)return;const code=e?.httpStatus||((e?.code?.startsWith('SQLITE')||e?.code==='ERR_SQLITE_ERROR')?503:400);if(code===408||code===413)res.setHeader('Connection','close');return reply(res,code,{error:e?.httpStatus?e.message:'Solicitud inválida o no disponible'});}});
 server.listen(Number(process.env.PORT||18220),'127.0.0.1',function(){console.log('Mini App local iniciada en puerto '+this.address().port);});
-for(const sig of ['SIGTERM','SIGINT'])process.once(sig,()=>{server.close(()=>{store.db.close();process.exit(0);});server.closeIdleConnections();setTimeout(()=>{server.closeAllConnections();},3000).unref();});
+for(const sig of ['SIGTERM','SIGINT'])process.once(sig,()=>{voiceEvents.closeAll();server.close(()=>{store.db.close();process.exit(0);});server.closeIdleConnections();setTimeout(()=>{server.closeAllConnections();},3000).unref();});
