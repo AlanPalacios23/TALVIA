@@ -81,3 +81,19 @@ test('coaching text becomes available before audio and survives synthesis interr
  const z=v.interrupt(1,'g',s.id,y.revision);assert.equal(z.state,'answered');assert.equal(z.answer,y.answer);
  finish(audio);await tick();assert.equal(v.get(1,'g',s.id).hasAudio,false);
 });
+
+test('optional speech segments become available in order before synthesis completes',async()=>{
+ let second, calls=0;const v=setup({coach:async()=> 'Describe el contexto. Explica tu acción. Menciona el resultado.',speakAdvice:async()=>{calls++;if(calls===2)return new Promise(r=>second=r);return audio;}});
+ const s=v.start(1,'g',true,true);v.upload(1,'g',s.id,0,audio,'ogg');await tick();const x=v.get(1,'g',s.id);
+ v.review(1,'g',s.id,x.revision,x.transcript,true);await tick();
+ const y=v.get(1,'g',s.id);assert.equal(y.state,'synthesizing');assert.equal(y.parts,1);assert.ok(y.partVersion);
+ assert.deepEqual(v.part(1,'g',s.id,0,y.partVersion),audio);assert.equal(v.part(2,'h',s.id,0,y.partVersion),null);assert.equal(v.part(1,'g',s.id,0,'stale'),null);assert.equal(v.part(1,'g',s.id,1,y.partVersion),null);
+ second(audio);await tick();const z=v.get(1,'g',s.id);assert.equal(z.state,'answered');assert.equal(z.parts,3);
+ v.advance(1,'g',s.id,z.revision,true);assert.equal(v.part(1,'g',s.id,0,y.partVersion),null);
+});
+test('interrupted progressive synthesis clears all previously generated parts',async()=>{
+ let finish,calls=0;const v=setup({coach:async()=> 'Describe el contexto. Explica el resultado.',speakAdvice:async()=>++calls===1?audio:new Promise(r=>finish=r)});
+ const s=v.start(1,'g',true,true);v.upload(1,'g',s.id,0,audio,'ogg');await tick();const x=v.get(1,'g',s.id);v.review(1,'g',s.id,x.revision,x.transcript,true);await tick();
+ const y=v.get(1,'g',s.id);assert.equal(y.parts,1);const z=v.interrupt(1,'g',s.id,y.revision);assert.equal(z.parts,0);assert.ok(z.answer);
+ finish(audio);await tick();assert.equal(v.part(1,'g',s.id,0,y.partVersion),null);
+});
