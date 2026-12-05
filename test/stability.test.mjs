@@ -30,6 +30,7 @@ test('flujo HTTP firmado, aislamiento, consentimiento y borrado', {timeout:20000
  assert.equal((await req('/api/consent',22,'POST',{accept:true}))[0],200);
  assert.equal((await req('/api/consent',44,'POST',{accept:true}))[0],200);
  assert.equal((await req('/api/me',22))[1].role,null);
+ await req('/api/me',11);await req('/api/me',44);
  assert.equal((await req('/api/profile',22,'PUT',{name:'X'}))[0],403);
  assert.equal((await req('/api/role',22,'POST',{role:'admin'}))[0],400);
  assert.equal((await req('/api/role',11,'POST',{role:'candidate'}))[0],403);
