@@ -1,13 +1,15 @@
+import {openInferenceGate} from '../inference-gate.mjs';
 import {aiSettings,listModels,assist,CPU_INFERENCE} from '../ai.mjs';
 import {classifyRequest} from '../conversation-ai.mjs';
 import {roleAssistant} from '../role-assistant.mjs';
-let stage='configuración';
+let stage='configuración',gate,release;
 async function check(label,fn){stage=label;const start=performance.now();const out=await fn();console.log('PASS: '+label+' ('+((performance.now()-start)/1000).toFixed(1)+' s)');return out;}
 try{
  const settings=aiSettings();const override=process.argv.find(x=>x.startsWith('--model='));
  if(override){const model=override.slice(8);if(!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,100}$/.test(model))throw Error('Modelo inválido');settings.model=model;}
  const live={...settings,enabled:true};
  await check('Ollama local y modelo disponible: '+settings.model,async()=>{if(!(await listModels(settings)).includes(settings.model))throw Error('Modelo no instalado');});
+ if(['--roles','--role-context','--generate'].some(flag=>process.argv.includes(flag))){stage='reserva de inferencia local';gate=openInferenceGate();release=gate.acquire();if(!release)throw Error('Motor local ocupado');}
  if(process.argv.includes('--roles')){for(const role of ['admin','company','candidate'])await check('saludo natural '+role,async()=>{const answer=await roleAssistant(role,'Holaa',{settings:live});console.log('Respuesta ficticia '+role+': '+answer);});}
  if(process.argv.includes('--role-context')){for(const role of ['company','admin'])await check('seguimiento natural '+role,async()=>{const query=role==='company'?'¿Cómo publico una vacante?':'¿Cómo reviso una empresa?';const answer=await roleAssistant(role,query,{settings:live});const next=await roleAssistant(role,'¿Y cuál sería el siguiente paso?',{settings:live,recent:[{query,answer}]});console.log('Respuesta ficticia '+role+': '+answer+' / '+next);});}
  if(process.argv.includes('--generate')){
@@ -18,4 +20,4 @@ try{
   await check('orientación de seguimiento contextual',async()=>{const v=await classifyRequest('¿Y cómo explico mis resultados?',{settings:live,context:{recent:[{query:'Dame un consejo general para preparar una entrevista profesional',answer:generated.answer}],missing:['experience']}});if(v.intent!=='coach'||!v.answer)throw Error('Seguimiento contextual no disponible');console.log('Ejemplo ficticio de seguimiento: '+v.answer);});
   await check('preguntas profesionales',async()=>{const v=await classifyRequest('Quiero completar mi perfil profesional con preguntas',{settings:live,context:{recent:[],missing:['experience','skills']}});if(v.intent!=='enrich')throw Error('Preguntas dinámicas no disponibles');});
  }
-}catch(e){const kind=e.name==='TimeoutError'||e.name==='AbortError'?'tiempo máximo excedido':e instanceof SyntaxError?'JSON inválido':['Modelo no instalado','Clasificación inesperada','Orientación generativa no disponible','Seguimiento contextual no disponible','Preguntas dinámicas no disponibles','Respuesta IA incompleta','Orientación contextual inválida','Modelo no disponible','Ollama no disponible','Respuesta vacía','Modelo inválido'].includes(e.message)?e.message:'error de conexión o ejecución';console.error('FAIL: '+stage+' — '+kind+'. No se instalaron modelos ni se cambió la configuración.');process.exitCode=1;}
+}catch(e){const kind=e.name==='TimeoutError'||e.name==='AbortError'?'tiempo máximo excedido':e instanceof SyntaxError?'JSON inválido':['Modelo no instalado','Clasificación inesperada','Orientación generativa no disponible','Seguimiento contextual no disponible','Preguntas dinámicas no disponibles','Respuesta IA incompleta','Orientación contextual inválida','Modelo no disponible','Ollama no disponible','Respuesta vacía','Modelo inválido','Motor local ocupado'].includes(e.message)?e.message:'error de conexión o ejecución';console.error('FAIL: '+stage+' — '+kind+'. No se instalaron modelos ni se cambió la configuración.');process.exitCode=1;}finally{try{release?.();}finally{gate?.close();}}
