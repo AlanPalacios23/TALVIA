@@ -107,3 +107,6 @@ test('model progress does not expose raw tokens and canceled generation discards
  progress({characters:40});finish('Describe el resultado.');await tick();
  assert.equal(v.get(1,'g',s.id).answer,'');assert.equal(v.get(1,'g',s.id).generating,false);
 });
+
+test('audio validator rejects prototype and non-string formats',()=>{for(const f of ['constructor','toString','__proto__',null,{},['ogg']])assert.equal(validBrowserAudio(audio,f),false);});
+test('eligibility failure during inference fails closed and releases shared lease',async()=>{let allowed=true,finish,released=0;const v=setup({eligible:()=>{if(!allowed)throw Error('storage unavailable');return true;},acquire:()=>()=>{released++;},transcribe:async()=>new Promise(r=>finish=r)});const s=v.start(1,'g',true);assert.equal(v.upload(1,'g',s.id,0,audio,'ogg'),true);allowed=false;finish('Late result');await tick();assert.equal(released,1);assert.equal(v.get(1,'g',s.id),null);allowed=true;assert.ok(v.start(1,'g',true));});
