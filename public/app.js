@@ -30,6 +30,13 @@ async function commercialAgreement(root){
  if(a.accepted!==null){root.append(element('p','Aceptadas el '+new Date(a.accepted).toLocaleDateString()));return true;}
  root.append(secondaryButton('Aceptar condiciones de simulación',async()=>{if(!confirm('¿Aceptar estas condiciones ficticias y no vinculantes?'))return;await api('commercial/agreement','POST',{policy:a.policy,companyRevision:a.companyRevision,confirm:true});await commercialList('company');}));return false;
 }
+async function commercialPaymentLab(ref,statement,root,refresh){
+ const d=await api('commercial/payment-lab/'+ref),p=d.payment;root.replaceChildren(element('h4','Laboratorio de pagos local'),element('p','Eventos sintéticos firmados. No conecta con Stripe ni mueve fondos.'));
+ if(p)root.append(element('p',({pending:'Sesión ficticia pendiente',settled:'Conciliación ficticia completada',canceled:'Sesión ficticia cancelada'}[p.status]||p.status)+' · '+commercialMoney(p.amount)));
+ const perform=(label,payload)=>secondaryButton(label,async()=>{if(!confirm('¿Ejecutar esta prueba local sin movimiento de fondos?'))return;await api('commercial/payment-lab/'+ref,'POST',{...payload,confirm:true});await refresh();});
+ if(!p&&statement.status==='issued')root.append(perform('Crear sesión de prueba local',{action:'begin',revision:statement.revision}));
+ if(p?.status==='pending')root.append(perform('Simular evento de pago firmado',{action:'simulate'}),perform('Cancelar sesión ficticia',{action:'cancel'}));
+}
 function commercialExtras(row,card,role,refresh){
  const c=row.case;if(!c)return;const q=c.guarantee,s=c.statement;
  const perform=(label,payload)=>secondaryButton(label,async()=>{if(!confirm('¿Registrar esta acción de prueba? No hay obligación, garantía real ni movimiento de dinero.'))return;await api('commercial/case/'+row.ref,'POST',{...payload,confirm:true});await refresh();});
@@ -39,6 +46,7 @@ function commercialExtras(row,card,role,refresh){
  if(role==='admin'&&q){for(const [decision,label] of (q.status==='requested'?[['approved','Aprobar solicitud simulada'],['declined','Declinar solicitud']]:q.status==='approved'?[['fulfilled','Marcar reemplazo atendido']]:[]))card.append(perform(label,{action:'decide-guarantee',revision:q.revision,decision}));}
  if(s)card.append(element('p','Comprobante no fiscal '+s.document+' · '+commercialMoney(s.amount)+' · '+({issued:'Emitido en simulación',settled:'Conciliado en simulación',void:'Anulado'}[s.status])));
  if(role==='admin'&&c.status==='reviewed'&&!s)card.append(perform('Emitir comprobante no fiscal de prueba',{action:'issue-statement',revision:c.revision}));
+ if(role==='admin'&&s){const lab=element('div','');card.append(secondaryButton('Abrir laboratorio de pagos',()=>commercialPaymentLab(row.ref,s,lab,refresh)),lab);}
  if(role==='admin'&&s?.status==='issued'){const reference=element('input','');reference.placeholder='SIM-REFERENCIA-PRUEBA';reference.maxLength=68;card.append(reference,secondaryButton('Conciliar pago ficticio',async()=>{if(!confirm('¿Registrar conciliación ficticia por '+commercialMoney(s.amount)+'? No se mueve dinero.'))return;await api('commercial/case/'+row.ref,'POST',{action:'settle-statement',revision:s.revision,amount:s.amount,externalRef:reference.value.trim(),confirm:true});await refresh();}),perform('Anular comprobante de prueba',{action:'void-statement',revision:s.revision}));}
 }
 async function commercialDetail(ref,root){
