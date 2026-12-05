@@ -49,6 +49,7 @@ pm2 jlist | node --input-type=module -e 'import {pathToFileURL} from "node:url";
 backup_path=$(cd "$stage" && node --input-type=module -e 'import {encryptedSnapshot} from "./encrypted-backup.mjs";import {join} from "node:path";import {homedir} from "node:os";const root=process.argv[1];console.log(encryptedSnapshot(join(root,"data"),join(root,"backups"),join(homedir(),".config/talvia/backup.key")));' "$root")
 [[ -f "$backup_path" ]]
 (cd "$stage" && node scripts/verify-backup.mjs "$backup_path")
+(cd "$stage" && node --input-type=module -e 'import {rehearseUpgrade} from "./upgrade-rehearsal.mjs";rehearseUpgrade(process.argv[1]);console.log("PASS: migración ensayada dos veces en copia temporal privada");' "$backup_path")
 printf 'Respaldo verificado: %s\n' "$backup_path"
 pm2 delete talvia-bot talvia-miniapp
 git switch --detach "$target"
@@ -62,4 +63,4 @@ pm2 jlist | node --input-type=module -e 'import {checkProcesses} from "./scripts
 pm2 save
 changed=0
 trap - ERR
-echo "PASS: despliegue técnico; falta validación manual de los tres roles. IA, análisis CV y autoaplicación siguen apagados."
+echo "PASS: despliegue técnico; falta validación manual de los tres roles. IA, análisis CV, autoaplicación y voz siguen apagados."
