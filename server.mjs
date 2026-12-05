@@ -9,7 +9,7 @@ import {readFile} from 'node:fs/promises';
 import {verifyInitData,isAdmin,isPilot,registrationOpen,cleanProfile,cleanCompany,PRIVACY_VERSION} from './core.mjs';
 import {openStore} from './store.mjs';
 import {createLimiter} from './limits.mjs';
-import {metrics,botHealth} from './observability.mjs';
+import {metrics,botHealth,resourceMonitor} from './observability.mjs';
 import {roleFor,viewsFor,selectableRoles,helpTopicsFor} from './roles.mjs';
 import {publicCompany,reviewStates,reviewReason} from './company-review.mjs';
 import {openJobs} from './jobs.mjs';
@@ -19,6 +19,7 @@ import {openNotifications} from './notifications.mjs';
 const token=process.env.BOT_TOKEN;if(!token)throw Error('Falta BOT_TOKEN');
 const store=openStore(),jobs=openJobs(store.db),agent=openAgent(store.db,jobs),presentation=openPresentation(store.db),notifications=openNotifications(store.db),take=createLimiter(),stats=metrics();const newRegistrationQuota=createLimiter({limit:30,windowMs:60000,maxKeys:1});
 const files=new Map([['/',['index.html','text/html']],['/app.js',['app.js','text/javascript']],['/voice-vad.mjs',['voice-vad.mjs','text/javascript']],['/voice-events.mjs',['voice-events.mjs','text/javascript']],['/style.css',['style.css','text/css']]]);
+const resources=resourceMonitor(process.env.DATA_DIR||'./data');
 const MAX_BODY=24000;let videoDownloads=0,audioReads=0;
 const inferenceGate=openInferenceGate();
 const live=createLiveVoice({acquire:()=>inferenceGate.acquire(),eligible:(id,g)=>{const u=store.get(id);return !!(u&&u.generation===g&&u.consent===PRIVACY_VERSION&&isPilot(id)&&roleFor(id,u)==='candidate');}});
@@ -48,7 +49,7 @@ async function body(req){
   req.on('aborted',()=>finish(fail(400,'Solicitud interrumpida')));
  });
 }
-const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAliveTimeout:5000,maxHeaderSize:20000},async(req,res)=>{const started=Date.now();res.once('finish',()=>stats.record(res.statusCode,Date.now()-started));try{
+const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAliveTimeout:5000,maxHeaderSize:20000},async(req,res)=>{const started=Date.now(),complete=stats.begin();res.once('finish',()=>complete(res.statusCode,Date.now()-started));res.once('close',()=>complete(null,Date.now()-started));try{
  const path=new URL(req.url,'http://localhost').pathname;
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
  res.setHeader('Permissions-Policy',liveEnabled()?'camera=(), microphone=(self), geolocation=()':'camera=(), microphone=(), geolocation=()');
@@ -65,6 +66,7 @@ const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAl
  if(req.method==='POST'&&path==='/api/consent'){const p=await body(req);if(p.accept!==true)return reply(res,400,{error:'Se requiere aceptación explícita'});if(!current&&!newRegistrationQuota('register').ok)return reply(res,429,{error:'Registro temporalmente ocupado. Intenta más tarde.'});store.consent(id,PRIVACY_VERSION);return reply(res,200,{ok:true});}
  if(req.method==='DELETE'&&path==='/api/me'){if(!current)return reply(res,200,{ok:true});if(req.headers['x-talvia-account']!==current.generation||!store.remove(id,current.generation))return reply(res,409,{error:'El registro cambió. Actualiza antes de eliminar.'});live.stopOwner(id,current.generation);return reply(res,200,{ok:true});}
  if(!consented)return reply(res,403,{error:'Acepta el aviso de privacidad primero'});
+ if(admin&&req.method!=='GET'&&(path.startsWith('/api/admin/')||path.startsWith('/api/commercial/'))&&req.headers['x-talvia-account']!==current.generation)return reply(res,409,{error:'Actualiza tu cuenta'});
  if(req.method==='POST'&&path==='/api/role'){if(admin)return reply(res,403,{error:'Rol administrativo asignado por el servidor'});const p=await body(req);if(!selectableRoles.includes(p.role))return reply(res,400,{error:'Rol no permitido'});if(!store.selectRole(id,p.role,current.generation))return reply(res,409,{error:'Tu tipo de cuenta ya está definido'});if(p.chatNoticeAccepted===true)agent.chatConsent.initialize(id,current.generation);return reply(res,200,{ok:true,role:p.role});}
  if(req.method==='PUT'&&path==='/api/profile'){if(role!=='candidate')return reply(res,403,{error:'Función exclusiva de candidatos'});const e=expected(req,current,'profile');if(!store.profile(id,cleanProfile(await body(req)),e))return reply(res,409,{error:'El perfil cambió. Vuelve a abrir la aplicación.'});return reply(res,200,{ok:true});}
  if(req.method==='PUT'&&path==='/api/company'){if(role!=='company')return reply(res,403,{error:'Función exclusiva de empresas'});const e=expected(req,current,'company');if(!store.company(id,{...cleanCompany(await body(req)),status:'pending'},e))return reply(res,409,{error:'El perfil cambió. Vuelve a abrir la aplicación.'});return reply(res,200,{ok:true});}
@@ -158,11 +160,11 @@ const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAl
   return reply(res,403,{error:'Sin permisos'});
  }
  if(req.method==='GET'&&path==='/api/admin/companies'){if(!admin)return reply(res,403,{error:'Sin permisos'});const after=new URL(req.url,'http://localhost').searchParams.get('after')||'';if(after&&!/^[a-f0-9-]{32,36}$/.test(after))return reply(res,400,{error:'Cursor inválido'});const rows=store.listCompanies(after,50);return reply(res,200,{items:rows.filter(r=>isPilot(r.id)&&roleFor(r.id,{role:'company'})==='company').map(({id,...r})=>r),next:rows.length===50?rows.at(-1).ref:null});}
- if(req.method==='POST'&&path==='/api/admin/company-review'){if(!admin)return reply(res,403,{error:'Sin permisos'});const p=await body(req);if(typeof p.ref!=='string'||!/^[a-f0-9-]{32,36}$/.test(p.ref)||!Number.isSafeInteger(p.revision)||p.revision<0||!reviewStates.includes(p.status))return reply(res,400,{error:'Revisión inválida'});const reason=reviewReason(p.reason);const target=store.companyByRef(p.ref);if(!target||!isPilot(target.id)||roleFor(target.id,{role:'company'})!=='company')return reply(res,404,{error:'Solicitud no disponible'});if(!store.reviewCompany(p.ref,p.revision,p.status,reason))return reply(res,409,{error:'La solicitud cambió o la transición no está permitida'});return reply(res,200,{ok:true});}
+ if(req.method==='POST'&&path==='/api/admin/company-review'){if(!admin)return reply(res,403,{error:'Sin permisos'});const p=await body(req);const fresh=store.get(id);if(fresh?.generation!==current.generation||fresh.consent!==PRIVACY_VERSION||!isPilot(id)||roleFor(id,fresh)!=='admin')return reply(res,403,{error:'Acceso administrativo no vigente'});if(typeof p.ref!=='string'||!/^[a-f0-9-]{32,36}$/.test(p.ref)||!Number.isSafeInteger(p.revision)||p.revision<0||!reviewStates.includes(p.status))return reply(res,400,{error:'Revisión inválida'});const reason=reviewReason(p.reason);const target=store.companyByRef(p.ref);if(!target||!isPilot(target.id)||roleFor(target.id,{role:'company'})!=='company')return reply(res,404,{error:'Solicitud no disponible'});if(!store.reviewCompany(p.ref,p.revision,p.status,reason))return reply(res,409,{error:'La solicitud cambió o la transición no está permitida'});return reply(res,200,{ok:true});}
  if(req.method==='GET'&&path==='/api/admin/operations'){if(!admin)return reply(res,403,{error:'Sin permisos'});return reply(res,200,agent.operations.admin());}
- if(req.method==='GET'&&path==='/api/admin/diagnostics'){if(!admin)return reply(res,403,{error:'Sin permisos'});return reply(res,200,{api:stats.snapshot(),bot:botHealth(process.env.DATA_DIR||'./data'),aiEnabled:process.env.AI_ENABLED==='true'});}
+ if(req.method==='GET'&&path==='/api/admin/diagnostics'){if(!admin)return reply(res,403,{error:'Sin permisos'});return reply(res,200,{api:stats.snapshot(),resources:resources.snapshot(),bot:botHealth(process.env.DATA_DIR||'./data'),aiEnabled:process.env.AI_ENABLED==='true'});}
  if(req.method==='GET'&&path==='/api/admin'){if(!admin)return reply(res,403,{error:'Sin permisos'});return reply(res,200,store.counts());}
  return reply(res,404,{error:'No encontrado'});
  }catch(e){if(res.headersSent){res.destroy();return;}if(res.destroyed)return;const code=e?.httpStatus||((e?.code?.startsWith('SQLITE')||e?.code==='ERR_SQLITE_ERROR')?503:400);if(code===408||code===413)res.setHeader('Connection','close');return reply(res,code,{error:e?.httpStatus?e.message:'Solicitud inválida o no disponible'});}});
 server.listen(Number(process.env.PORT||18220),'127.0.0.1',function(){console.log('Mini App local iniciada en puerto '+this.address().port);});
-for(const sig of ['SIGTERM','SIGINT'])process.once(sig,()=>{voiceEvents.closeAll();server.close(()=>{store.db.close();process.exit(0);});server.closeIdleConnections();setTimeout(()=>{server.closeAllConnections();},3000).unref();});
+for(const sig of ['SIGTERM','SIGINT'])process.once(sig,()=>{resources.close();clearInterval(liveTimer);voiceEvents.closeAll();server.close(()=>{store.db.close();process.exit(0);});server.closeIdleConnections();setTimeout(()=>{server.closeAllConnections();},3000).unref();});
