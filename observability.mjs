@@ -15,10 +15,10 @@ export function resourceMonitor(dir,{clock=Date.now,interval=5000}={}){
  function collect(){const now=clock(),cpu=process.cpuUsage(lastCpu),elapsed=now-lastAt;lastCpu=process.cpuUsage();lastAt=now;const m=process.memoryUsage();let disk=null;try{const s=statfsSync(dir);disk={freeMiB:mib(s.bavail*s.bsize),totalMiB:mib(s.blocks*s.bsize)};}catch{}const delay=histogram.count?Math.round(histogram.percentile(95)/1e6):null;histogram.reset();sample={sampledAt:now,process:{rssMiB:mib(m.rss),heapUsedMiB:mib(m.heapUsed),cpuPercent:elapsed>0?Math.round((cpu.user+cpu.system)/(elapsed*10)):null,eventLoopP95Ms:delay},host:{freeRamMiB:mib(freemem()),totalRamMiB:mib(totalmem()),load1:Number(loadavg()[0].toFixed(2)),disk}};}
  collect();const timer=setInterval(collect,interval);timer.unref();return {snapshot:()=>sample,close(){clearInterval(timer);histogram.disable();}};
 }
-export function heartbeat(dir,now=Date.now()){
+export function heartbeat(dir,now=Date.now(),revision=null){
  mkdirSync(dir,{recursive:true,mode:0o700});const path=join(dir,'bot-heartbeat.json'),temp=path+'.tmp';
- writeFileSync(temp,JSON.stringify({at:now}),{mode:0o600});renameSync(temp,path);
+ writeFileSync(temp,JSON.stringify({at:now,...(revision?{revision}:{})}),{mode:0o600});renameSync(temp,path);
 }
-export function botHealth(dir,now=Date.now()){
- try{const {at}=JSON.parse(readFileSync(join(dir,'bot-heartbeat.json'),'utf8'));const age=Math.floor((now-at)/1000);return {online:Number.isFinite(age)&&age>=0&&age<=90,ageSeconds:Number.isFinite(age)&&age>=0?age:null};}catch{return {online:false,ageSeconds:null};}
+export function botHealth(dir,now=Date.now(),expectedRevision=null){
+ try{const {at,revision}=JSON.parse(readFileSync(join(dir,'bot-heartbeat.json'),'utf8'));const age=Math.floor((now-at)/1000);return {online:Number.isFinite(age)&&age>=0&&age<=90&&(!expectedRevision||revision===expectedRevision),ageSeconds:Number.isFinite(age)&&age>=0?age:null};}catch{return {online:false,ageSeconds:null};}
 }
