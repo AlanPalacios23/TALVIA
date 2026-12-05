@@ -13,6 +13,7 @@ import {CLOUD_NOTICE_VERSION,cloudPrivacyText} from './cloud-consent.mjs';
 import {openStore} from './store.mjs';
 import {joobleAvailable,openExternalSearch,cleanExternalQuery} from './external-jobs.mjs';
 import {openExternalApplications} from './external-applications.mjs';
+import {applicationAdvice,applicationPdf,openApplyAdviceBudget} from './application-fit.mjs';
 import {createLimiter} from './limits.mjs';
 import {metrics,botHealth,resourceMonitor} from './observability.mjs';
 import {roleFor,viewsFor,selectableRoles,helpTopicsFor} from './roles.mjs';
@@ -26,6 +27,7 @@ const store=openStore(),jobs=openJobs(store.db),agent=openAgent(store.db,jobs),p
 const files=new Map([['/',['index.html','text/html']],['/app.js',['app.js','text/javascript']],['/voice-vad.mjs',['voice-vad.mjs','text/javascript']],['/voice-events.mjs',['voice-events.mjs','text/javascript']],['/style.css',['style.css','text/css']]]);
 const assets=new Map();for(const [route,[name,type]] of files){const content=await readFile(new URL('./public/'+name,import.meta.url));if(content.length===0||content.length>1024*1024)throw Error('Recurso estático inválido');assets.set(route,{content,type});}
 const searchExternal=openExternalSearch(store.db),externalApply=openExternalApplications(store);
+const reserveApplyAdvice=openApplyAdviceBudget(store.db);let applyAdviceActive=0;
 const mfa=openAdminMfa(store.db,{eligible:(id,g)=>{const u=store.get(id);return !!(u&&u.generation===g&&u.consent===PRIVACY_VERSION&&isPilot(id)&&roleFor(id,u)==='admin');}});
 const resources=resourceMonitor(process.env.DATA_DIR||'./data');
 const MAX_BODY=24000;let videoDownloads=0,audioReads=0,jsonReads=0;
@@ -87,6 +89,26 @@ const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAl
   if(path==='/api/external-applications'){
    if(req.method==='GET')return reply(res,200,{items:externalApply.list(id,g)});
    if(req.method==='POST'){if(!joobleAvailable())return reply(res,403,{error:'Búsqueda externa no disponible'});const p=await body(req);const v=externalApply.prepare(id,g,p.offerToken,p.confirm);return v?reply(res,200,v):reply(res,409,{error:'Completa y guarda nombre y puesto, o actualiza la búsqueda. Límite de 100 candidaturas.'});}
+  }
+  const actionMatch=path.match(/^\/api\/external-applications\/([a-f0-9-]{36})\/(advice|pdf)$/);
+  if(actionMatch&&req.method==='POST'){
+   const [,ref,kind]=actionMatch,p=await body(req),draft=externalApply.draft(id,g,ref),u=store.get(id);
+   if(!draft||!u||u.generation!==g||p.revision!==draft.revision||p.profileRevision!==draft.profileRevision||u.revisions.profile!==draft.profileRevision)return reply(res,409,{error:'El perfil o candidatura cambió. Vuelve a abrirla.'});
+   if(kind==='pdf'){
+    if(p.confirm!==true||typeof p.contact!=='boolean')return reply(res,400,{error:'Confirma la generación de tu PDF.'});
+    try{const bytes=applicationPdf(draft.job,u.profile,{contact:p.contact});if(bytes.length>512*1024)throw Error('PDF demasiado grande');return reply(res,200,{pdf:bytes.toString('base64'),filename:'TALVIA-CV.pdf'});}catch{return reply(res,400,{error:'No se pudo crear el PDF. Revisa los caracteres de tu perfil.'});}
+   }
+   const scope=g+':candidate',grant=store.cloudConsent.grant(id,scope);
+   if(p.confirm!==true||!grant||process.env.TALVIA_GROQ_ENABLED!=='true')return reply(res,403,{error:'Activa TALVIA IA en Ajustes y confirma el envío de las etiquetas profesionales.'});
+   if(!draft.fit.matchedIds.length)return reply(res,400,{error:'No hay coincidencias reconocidas para orientar con IA.'});
+   if(applyAdviceActive>=2||!reserveApplyAdvice())return reply(res,429,{error:'Orientación IA temporalmente limitada. Puedes seguir usando tu borrador local.'});
+   applyAdviceActive++;const controller=new AbortController();const cancel=()=>controller.abort();res.once('close',cancel);
+   try{
+    const result=await applicationAdvice(draft.fit,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(9000)])});
+    const fresh=externalApply.draft(id,g,ref);
+    if(!fresh||fresh.revision!==draft.revision||fresh.profileRevision!==draft.profileRevision||store.cloudConsent.grant(id,scope)!==grant)return reply(res,409,{error:'Permiso o información modificados'});
+    return reply(res,200,result);
+   }catch{return reply(res,503,{error:'Orientación IA no disponible. Conservamos la preparación local.'});}finally{res.removeListener('close',cancel);applyAdviceActive--;}
   }
   const m=path.match(/^\/api\/external-applications\/([a-f0-9-]{36})$/);
   if(m){if(req.method==='GET'){const v=externalApply.draft(id,g,m[1]);return v?reply(res,200,v):reply(res,404,{error:'Candidatura o perfil no disponible'});}if(req.method==='PUT'){const p=await body(req);const v=externalApply.change(id,g,m[1],p.revision,p.status,p.confirm);return v?reply(res,200,v):reply(res,409,{error:'Estado no válido o candidatura modificada'});}if(req.method==='DELETE'){const p=await body(req);return externalApply.remove(id,g,m[1],p.revision)?reply(res,200,{ok:true}):reply(res,409,{error:'Candidatura modificada'});}}
