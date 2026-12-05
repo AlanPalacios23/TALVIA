@@ -1,3 +1,4 @@
+import {version,revision} from './release.mjs';
 import http from 'node:http';
 import {openAdminMfa,mfaRequired} from './admin-mfa.mjs';
 import {commercialPlans,commercialVersion} from './commercial.mjs';
@@ -59,8 +60,8 @@ const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAl
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
  res.setHeader('Permissions-Policy',liveEnabled()?'camera=(), microphone=(self), geolocation=()':'camera=(), microphone=(), geolocation=()');
  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'");
- if(req.method==='GET'&&path==='/health')return reply(res,200,{ok:true,version:'0.7.18'});
- if(req.method==='GET'&&path==='/ready'){try{store.ready();return reply(res,200,{ready:true,version:'0.7.18'});}catch{return reply(res,503,{ready:false});}}
+ if(req.method==='GET'&&path==='/health')return reply(res,200,{ok:true,version,revision});
+ if(req.method==='GET'&&path==='/ready'){try{store.ready();return reply(res,200,{ready:true,version,revision});}catch{return reply(res,503,{ready:false});}}
  if(['GET','HEAD'].includes(req.method)&&assets.has(path)){const {content,type}=assets.get(path);res.writeHead(200,{'content-type':type+'; charset=utf-8','content-length':content.length,'cache-control':'no-store'});return res.end(req.method==='HEAD'?undefined:content);}
  if(!path.startsWith('/api/'))return reply(res,404,{error:'No encontrado'});
  let user;try{user=verifyInitData(req.headers['x-telegram-init-data'],token);}catch{return reply(res,401,{error:'Abre la Mini App desde Telegram o vuelve a abrirla.'});}
