@@ -20,6 +20,7 @@ import {openNotifications} from './notifications.mjs';
 const token=process.env.BOT_TOKEN;if(!token)throw Error('Falta BOT_TOKEN');
 const store=openStore(),jobs=openJobs(store.db),agent=openAgent(store.db,jobs),presentation=openPresentation(store.db),notifications=openNotifications(store.db),take=createLimiter(),stats=metrics();const newRegistrationQuota=createLimiter({limit:30,windowMs:60000,maxKeys:1});
 const files=new Map([['/',['index.html','text/html']],['/app.js',['app.js','text/javascript']],['/voice-vad.mjs',['voice-vad.mjs','text/javascript']],['/voice-events.mjs',['voice-events.mjs','text/javascript']],['/style.css',['style.css','text/css']]]);
+const assets=new Map();for(const [route,[name,type]] of files){const content=await readFile(new URL('./public/'+name,import.meta.url));if(content.length===0||content.length>1024*1024)throw Error('Recurso estático inválido');assets.set(route,{content,type});}
 const mfa=openAdminMfa(store.db,{eligible:(id,g)=>{const u=store.get(id);return !!(u&&u.generation===g&&u.consent===PRIVACY_VERSION&&isPilot(id)&&roleFor(id,u)==='admin');}});
 const resources=resourceMonitor(process.env.DATA_DIR||'./data');
 const MAX_BODY=24000;let videoDownloads=0,audioReads=0,jsonReads=0;
@@ -57,10 +58,10 @@ const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAl
  const path=new URL(req.url,'http://localhost').pathname;
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
  res.setHeader('Permissions-Policy',liveEnabled()?'camera=(), microphone=(self), geolocation=()':'camera=(), microphone=(), geolocation=()');
- res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'self'");
+ res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'");
  if(req.method==='GET'&&path==='/health')return reply(res,200,{ok:true,version:'0.7.18'});
  if(req.method==='GET'&&path==='/ready'){try{store.ready();return reply(res,200,{ready:true,version:'0.7.18'});}catch{return reply(res,503,{ready:false});}}
- if(req.method==='GET'&&files.has(path)){const [name,type]=files.get(path);const content=await readFile(new URL('./public/'+name,import.meta.url));res.writeHead(200,{'content-type':type+'; charset=utf-8','cache-control':'no-store'});return res.end(content);}
+ if(['GET','HEAD'].includes(req.method)&&assets.has(path)){const {content,type}=assets.get(path);res.writeHead(200,{'content-type':type+'; charset=utf-8','content-length':content.length,'cache-control':'no-store'});return res.end(req.method==='HEAD'?undefined:content);}
  if(!path.startsWith('/api/'))return reply(res,404,{error:'No encontrado'});
  let user;try{user=verifyInitData(req.headers['x-telegram-init-data'],token);}catch{return reply(res,401,{error:'Abre la Mini App desde Telegram o vuelve a abrirla.'});}
  const id=user.id;if(!isPilot(id))return reply(res,403,{error:'Piloto cerrado. Contacta al administrador para acceder.'});
