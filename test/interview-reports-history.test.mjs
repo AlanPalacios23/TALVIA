@@ -72,3 +72,5 @@ test('historical metrics include closed jobs, distinguish offers and hiring, iso
  assert.throws(()=>a.operations.historical(1,g(1),25));
  a.withdraw(2,g(2),ref);assert.equal(a.operations.historical(1,g(1),2).totals.hired,0);
 }));
+
+test('historical metrics remove revoked pilot access and obsolete company revisions',()=>fixture(({s,a,g})=>{assert.equal(a.operations.historical(1,g(1),2).totals.applications,1);process.env.PILOT_IDS='1,3,4';assert.equal(a.operations.historical(1,g(1),2).totals.applications,0);process.env.PILOT_IDS='1,2,3,4';assert.equal(a.operations.historical(1,g(1),2).totals.applications,1);s.company(1,{name:'Nueva revisión',status:'approved'});assert.equal(a.operations.historical(1,g(1),2).totals.applications,0);}));
