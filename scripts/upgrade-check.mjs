@@ -1,3 +1,4 @@
+import {mfaRequired,readAdminKey} from '../admin-mfa.mjs';
 import {loadLocalEnv,appUrl} from '../config.mjs';
 import {readKey} from '../encrypted-backup.mjs';
 import {statSync,realpathSync} from 'node:fs';
@@ -10,6 +11,7 @@ export async function checkUpgrade(root,oldVersion){
  loadLocalEnv(join(root,'.env'));checkFlags(process.env);
  const url=appUrl(process.env.APP_URL);if(Number(process.env.PORT||18220)!==18220||resolve(root,process.env.DATA_DIR||'./data')!==join(root,'data'))throw Error('Puerto o DATA_DIR no corresponden al piloto esperado; revisión manual');
  if(!statSync(join(root,'data','recruitment.db')).isFile())throw Error('No se encontró base existente');
+ if(mfaRequired()){const ids=(process.env.ADMIN_IDS||'').split(',').map(x=>x.trim()).filter(Boolean);if(!ids.length)throw Error('Sin administradores MFA');for(const id of ids)readAdminKey(id);console.log('PASS: claves MFA locales disponibles');}
  readKey(join(homedir(),'.config/talvia/backup.key'));
  if(!/^\d+:[A-Za-z0-9_-]+$/.test(process.env.BOT_TOKEN||''))throw Error('Token inválido');
  if(!(process.env.ADMIN_IDS||'').split(',').some(x=>/^[1-9]\d*$/.test(x.trim())))throw Error('Falta administrador autorizado');if(process.env.OPEN_REGISTRATION!=='true'&&!(process.env.PILOT_IDS||'').split(',').some(x=>/^[1-9]\d*$/.test(x.trim())))throw Error('Prueba privada sin usuarios permitidos');
