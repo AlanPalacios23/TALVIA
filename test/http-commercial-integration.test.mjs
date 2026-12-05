@@ -4,6 +4,7 @@ import {mkdtempSync,rmSync,mkdirSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawn} from 'node:child_process';
+import {request as httpRequest} from 'node:http';
 import {once} from 'node:events';
 import {createHmac} from 'node:crypto';
 import {totp} from '../admin-mfa.mjs';
@@ -75,4 +76,18 @@ test('HTTP bounded concurrency: parallel health and authenticated reads, rate-li
  assert.equal((await request('/api/me',2)).code,200);assert.equal((await request('/ready')).code,200);
  samples.sort((a,b)=>a-b);console.log('HTTP fixture: '+samples.length+' health requests, client P95 '+Math.round(samples[Math.ceil(samples.length*.95)-1])+' ms; 64 authenticated reads, 4 correctly limited. Not a production benchmark.');
  }finally{try{await stop(child);}finally{rmSync(dir,{recursive:true,force:true});}}
+});
+
+test('HTTP JSON buffering saturates at sixteen readers and recovers after aborted connections',{timeout:30000},async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'talvia-http-body-pressure-'));let child;const pending=[];
+ try{const store=openStore(dir);try{store.consent(5,'0.1');}finally{store.db.close();}
+ const running=await start(dir);child=running.proc;
+ const opts={method:'POST',headers:{'x-telegram-init-data':signed(1),'content-type':'application/json','content-length':'15'}};
+ for(let i=0;i<16;i++){const req=httpRequest(running.base+'/api/consent',opts,res=>res.resume());req.on('error',()=>{});req.write('{');pending.push(req);}
+ const diagnostics=async()=>{const res=await fetch(running.base+'/api/admin/diagnostics',{headers:{'x-telegram-init-data':signed(5)},signal:AbortSignal.timeout(5000)});assert.equal(res.status,200);return (await res.json()).api;};
+ let active=0;for(let i=0;i<30;i++){active=(await diagnostics()).active;if(active>=17)break;await new Promise(r=>setTimeout(r,25));}assert.ok(active>=17,'sixteen incomplete requests reached server');
+ const send=()=>fetch(running.base+'/api/consent',{method:'POST',headers:{'x-telegram-init-data':signed(2),'content-type':'application/json'},body:JSON.stringify({accept:true}),signal:AbortSignal.timeout(5000)});
+ assert.equal((await send()).status,503);for(const req of pending)req.destroy();
+ let drained=false;for(let i=0;i<30;i++){if((await diagnostics()).active<=1){drained=true;break;}await new Promise(r=>setTimeout(r,25));}assert.equal(drained,true);assert.equal((await send()).status,200);
+ }finally{for(const req of pending)req.destroy();try{await stop(child);}finally{rmSync(dir,{recursive:true,force:true});}}
 });
