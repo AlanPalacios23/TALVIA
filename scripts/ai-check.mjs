@@ -8,7 +8,7 @@ async function check(label,fn){stage=label;const start=performance.now();const o
 try{
  if(process.argv.includes('--groq')){
   const settings=groqSettings();const recent=[];
-  for(const query of ['Quiero mejorar mi CV ficticio','Me interesa desarrollar aplicaciones con Python y SQL','Quiero especializarme en bases de datos']){const answer=await check('GroqCloud conversación ficticia',()=>roleAssistant('candidate',query,{settings:{...aiSettings(),enabled:true},cloud:true,cloudOnly:true,cloudSettings:settings,recent}));console.log('Pregunta ficticia: '+query+'\nRespuesta IA: '+answer);recent.push({query,answer});}
+  for(const query of ['Quiero mejorar mi CV ficticio','Me interesa desarrollar aplicaciones con Python y SQL','Quiero especializarme en bases de datos']){const answer=await check('GroqCloud conversación ficticia',()=>roleAssistant('candidate',query,{settings:{...aiSettings(),enabled:false},cloud:true,cloudOnly:true,cloudSettings:settings,recent}));console.log('Pregunta ficticia: '+query+'\nRespuesta IA: '+answer);recent.push({query,answer});}
  }else{
  const settings=aiSettings();const override=process.argv.find(x=>x.startsWith('--model='));
  if(override){const model=override.slice(8);if(!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,100}$/.test(model))throw Error('Modelo inválido');settings.model=model;}
