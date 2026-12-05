@@ -13,7 +13,7 @@ import {CLOUD_NOTICE_VERSION,cloudPrivacyText} from './cloud-consent.mjs';
 import {openStore} from './store.mjs';
 import {joobleAvailable,openExternalSearch,cleanExternalQuery} from './external-jobs.mjs';
 import {openExternalApplications} from './external-applications.mjs';
-import {atsSources,openAtsSearch,atsQuestions,questionDrafts} from './ats-connect.mjs';
+import {atsSources,openAtsSearch,atsQuestions,questionDrafts,commonApplicationQuestions} from './ats-connect.mjs';
 import {applicationAdvice,applicationPdf,openApplyAdviceBudget} from './application-fit.mjs';
 import {createLimiter} from './limits.mjs';
 import {metrics,botHealth,resourceMonitor} from './observability.mjs';
@@ -97,7 +97,7 @@ const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAl
   if(qm&&req.method==='POST'){
    const p=await body(req),draft=externalApply.draft(id,g,qm[1]),u=store.get(id);
    if(!draft||!u||p.confirm!==true||p.revision!==draft.revision||p.profileRevision!==draft.profileRevision)return reply(res,409,{error:'Revisa la candidatura y confirma la consulta.'});
-   if(draft.job.provider!=='Greenhouse')return reply(res,200,{items:[],notice:'Consulta las preguntas en el portal original.'});
+   if(draft.job.provider!=='Greenhouse')return reply(res,200,{items:questionDrafts(commonApplicationQuestions(),u.profile,draft.job),notice:'Preguntas de práctica, no obtenidas del formulario original. Revisa los campos reales en el portal.'});
    if(questionsActive>=2)return reply(res,429,{error:'Consulta temporalmente ocupada'});
    questionsActive++;
    try{
