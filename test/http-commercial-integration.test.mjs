@@ -27,7 +27,9 @@ test('HTTP integration: signed roles, commercial simulation, restart persistence
   let running=await start(dir);child=running.proc;
   async function call(path,id,status,method='GET',body,version){const headers={};if(id!==null){headers['x-telegram-init-data']=signed(id);headers['x-talvia-account']=version??g(id)??'unknown';}if(body!==undefined)headers['content-type']='application/json';const res=await fetch(running.base+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(5000)});assert.equal(res.status,status,method+' '+path+' role '+id);return res.json();}
   const detail='/api/commercial/case/'+ref,lab='/api/commercial/payment-lab/'+ref;
-  await call('/health',null,200);await call('/ready',null,200);
+  const health=await call('/health',null,200);assert.equal(health.resources,undefined);await call('/ready',null,200);
+  await call('/api/admin/diagnostics',2,403);const diag=await call('/api/admin/diagnostics',5,200);assert.ok(diag.resources.host.totalRamMiB>0);assert.ok(diag.api.requests>0);
+  await call('/api/admin/company-review',5,409,'POST',{ref:g(1),revision:1,status:'suspended',reason:'Prueba ficticia'},'stale');
   for(const file of ['/','/app.js','/style.css','/voice-vad.mjs','/voice-events.mjs']){const response=await fetch(running.base+file);assert.equal(response.status,200);assert.ok((await response.text()).length>0);}
   await call(detail,null,401);await call(detail,3,404);await call('/api/commercial/summary',2,403);await call('/api/voice-live',2,403);await call(lab,1,403);
   const candidate=await call(detail,2,200);assert.equal(candidate.case.fee,undefined);
