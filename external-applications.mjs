@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {isPilot,PRIVACY_VERSION} from './core.mjs';
 import {roleFor} from './roles.mjs';
+import {applicationFit,prioritizeSkills} from './application-fit.mjs';
 
 const statuses=new Set(['prepared','sent_declared','interview_declared','closed']);
 export function openExternalApplications(store,{clock=Date.now}={}){
@@ -11,14 +12,14 @@ export function openExternalApplications(store,{clock=Date.now}={}){
   if(job?.provider!=='Jooble'||typeof job.id!=='string'||typeof job.title!=='string'||!job.title.trim()||job.title.length>180)return null;
   let url;try{url=new URL(job.url);}catch{return null;}
   if(url.origin!=='https://mx.jooble.org'||url.username||url.password||!/^\/(?:jdp|rjdp)\/-?\d+\/?$/.test(url.pathname)||job.id!==url.pathname)return null;
-  return {id:url.pathname.replace(/\/$/,''),provider:'Jooble',title:job.title,company:String(job.company||'').slice(0,140),location:String(job.location||'').slice(0,140),url:url.href};
+  return {id:url.pathname.replace(/\/$/,''),provider:'Jooble',title:job.title,company:String(job.company||'').slice(0,140),location:String(job.location||'').slice(0,140),snippet:String(job.snippet||'').slice(0,600),url:url.href};
  }
  function publicRow(r){return {ref:r.ref,job:JSON.parse(r.job_json),status:r.status,revision:r.revision,createdAt:r.created_at,updatedAt:r.updated_at};}
  function get(id,g,ref){if(!account(id,g))return null;const r=db.prepare('SELECT * FROM external_applications WHERE owner=? AND generation=? AND ref=?').get(String(id),g,ref);return r?publicRow(r):null;}
  function remember(id,g,jobs){
-  if(!account(id,g))return [];
+  const u=account(id,g);if(!u)return [];
   const now=clock();for(const [k,v] of offers)if(v.until<=now)offers.delete(k);
-  return jobs.slice(0,15).flatMap(j=>{const job=cleanJob(j);if(!job)return [];while(offers.size>=500)offers.delete(offers.keys().next().value);const token=randomUUID();offers.set(token,{id:String(id),g,job,until:now+15*60000});return [{...j,offerToken:token}];});
+  return jobs.slice(0,15).flatMap(j=>{const job=cleanJob(j);if(!job)return [];while(offers.size>=500)offers.delete(offers.keys().next().value);const token=randomUUID();offers.set(token,{id:String(id),g,job,until:now+15*60000});return [{...j,offerToken:token,fit:applicationFit(job,u.profile)}];});
  }
  function prepare(id,g,token,confirm){
   if(confirm!==true)return null;
@@ -36,12 +37,13 @@ export function openExternalApplications(store,{clock=Date.now}={}){
  function draft(id,g,ref){
   const row=get(id,g,ref),u=account(id,g);if(!row||!u)return null;
   const p=u.profile;if(!p.name?.trim()||!p.headline?.trim())return null;
+  const fit=applicationFit(row.job,p);
   const parts=['Hola. Me interesa la vacante de '+row.job.title+'.','Mi perfil profesional es '+p.headline+'.'];
-  if(p.skills?.trim())parts.push('Habilidades declaradas: '+p.skills.trim().slice(0,650));
+  if(p.skills?.trim())parts.push('Habilidades declaradas: '+prioritizeSkills(p.skills,fit).trim().slice(0,650));
   if(p.experience?.trim())parts.push('Experiencia: '+p.experience.trim().slice(0,850));
   if(p.education?.trim())parts.push('Formación: '+p.education.trim().slice(0,450));
   parts.push('Quedo a disposición para compartir mi CV y conversar sobre la oportunidad. Gracias.','Atentamente, '+p.name);
-  return {...row,message:parts.join('\n\n'),profileRevision:u.revisions.profile,method:'local_template',delivery:'external_portal'};
+  return {...row,fit,message:parts.join('\n\n'),profileRevision:u.revisions.profile,method:'local_template',delivery:'external_portal'};
  }
  function change(id,g,ref,revision,status,confirm){
   if(confirm!==true||!statuses.has(status))return null;
