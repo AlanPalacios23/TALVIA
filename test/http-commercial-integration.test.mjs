@@ -1,19 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,mkdirSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {createHmac} from 'node:crypto';
+import {totp} from '../admin-mfa.mjs';
 import {openStore} from '../store.mjs';
 import {openJobs} from '../jobs.mjs';
 import {openAgent} from '../agent.mjs';
 
 const token='123456:synthetic_integration_token';
-const flags={AI_ENABLED:'false',CV_ANALYSIS_ENABLED:'false',AUTO_APPLY_ENABLED:'false',VOICE_PRACTICE_ENABLED:'false',VOICE_TTS_ENABLED:'false',VOICE_COACH_ENABLED:'false',VOICE_COACH_TTS_ENABLED:'false',VOICE_LIVE_ENABLED:'false',OPEN_REGISTRATION:'false',PILOT_IDS:'1,2,3,5',ADMIN_IDS:'5'};
+const flags={ADMIN_MFA_REQUIRED:'false',AI_ENABLED:'false',CV_ANALYSIS_ENABLED:'false',AUTO_APPLY_ENABLED:'false',VOICE_PRACTICE_ENABLED:'false',VOICE_TTS_ENABLED:'false',VOICE_COACH_ENABLED:'false',VOICE_COACH_TTS_ENABLED:'false',VOICE_LIVE_ENABLED:'false',OPEN_REGISTRATION:'false',PILOT_IDS:'1,2,3,5',ADMIN_IDS:'5'};
 function signed(id){const p=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id,first_name:'Prueba'})});const data=[...p].sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>k+'='+v).join('\n');const secret=createHmac('sha256','WebAppData').update(token).digest();p.set('hash',createHmac('sha256',secret).update(data).digest('hex'));return p.toString();}
-async function start(dir){const proc=spawn(process.execPath,['server.mjs'],{env:{...process.env,...flags,DATA_DIR:dir,BOT_TOKEN:token,PORT:'0'},stdio:['ignore','pipe','pipe']});let output='',err='';proc.stderr.on('data',x=>{err+=x.toString().slice(0,4000);});let timer;
+async function start(dir,override={}){const proc=spawn(process.execPath,['server.mjs'],{env:{...process.env,...flags,DATA_DIR:dir,BOT_TOKEN:token,PORT:'0',...override},stdio:['ignore','pipe','pipe']});let output='',err='';proc.stderr.on('data',x=>{err+=x.toString().slice(0,4000);});let timer;
  try{const port=await new Promise((resolve,reject)=>{timer=setTimeout(()=>reject(Error('Servidor de prueba no inició')),10000);proc.once('error',reject);proc.once('exit',code=>reject(Error('Servidor de prueba terminó: '+code+' '+err)));proc.stdout.on('data',x=>{output+=x.toString();const m=output.match(/Mini App local iniciada en puerto (\d+)/);if(m)resolve(Number(m[1]));});});return {proc,base:'http://127.0.0.1:'+port};}
  catch(e){proc.kill('SIGKILL');throw e;}finally{clearTimeout(timer);}
 }
@@ -47,4 +48,18 @@ test('HTTP integration: signed roles, commercial simulation, restart persistence
   assert.equal((await call('/api/commercial/reconciliation',5,200)).totalIssues,0);
   await call('/api/me',2,200,'DELETE');await call(detail,1,404);assert.equal((await call('/api/commercial/summary',5,200)).amounts.settled,0);
  }finally{try{await stop(child);}finally{for(const [k,v] of Object.entries(old))if(v===undefined)delete process.env[k];else process.env[k]=v;rmSync(dir,{recursive:true,force:true});}}
+});
+
+test('HTTP MFA protects admin diagnostics and commercial routes, with restart and explicit lock', {timeout:30000},async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'talvia-http-mfa-'));let child;const key=Buffer.from('12345678901234567890');
+ try{const folder=join(dir,'.config','talvia','mfa');mkdirSync(folder,{recursive:true,mode:0o700});writeFileSync(join(folder,'5.key'),key,{mode:0o600});
+ const store=openStore(dir);let g;try{store.consent(5,'0.1');g=store.get(5).generation;}finally{store.db.close();}
+ let running=await start(dir,{HOME:dir,ADMIN_MFA_REQUIRED:'true'});child=running.proc;
+ const init=signed(5);let session;
+ async function call(path,status,method='GET',body){const res=await fetch(running.base+path,{method,headers:{'x-telegram-init-data':init,'x-talvia-account':g,...(session?{'x-talvia-mfa':session}:{}),...(body!==undefined?{'content-type':'application/json'}:{})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(5000)});assert.equal(res.status,status,path);return res.json();}
+ assert.equal((await call('/api/me',200)).adminMfaRequired,true);assert.equal((await call('/api/admin',403)).code,'MFA_REQUIRED');await call('/api/commercial/summary',403);
+ const code=totp(key,Math.floor(Date.now()/30000));session=(await call('/api/admin/mfa',200,'POST',{code})).token;assert.ok(session);await call('/api/admin/diagnostics',200);await call('/api/commercial/summary',200);
+ await call('/api/admin/mfa',403,'POST',{code});await call('/api/admin/mfa/lock',200,'POST',{});await call('/api/admin',403);
+ await stop(child);child=null;running=await start(dir,{HOME:dir,ADMIN_MFA_REQUIRED:'true'});child=running.proc;await call('/api/admin',403);await call('/api/admin/mfa',403,'POST',{code});
+ }finally{try{await stop(child);}finally{rmSync(dir,{recursive:true,force:true});}}
 });
