@@ -1,0 +1,40 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {atsSources,atsJobIdentity,normalizeAts,filterAts,openAtsSearch,atsQuestions,questionDrafts,commonApplicationQuestions} from '../ats-connect.mjs';
+const env={EXTERNAL_JOBS_ENABLED:'true',GREENHOUSE_BOARDS:'example,../bad,example',LEVER_BOARDS:'fixture'};
+const greenhouse={jobs:[{id:123,title:'SQL Developer',location:{name:'México'},content:'<p>Python SQL</p>',absolute_url:'https://untrusted.example/path'}]};
+const lever=[{id:'12345678-1234-1234-1234-123456789abc',text:'SQL Developer',categories:{location:'Mexico'},descriptionPlain:'SQL Python',applyUrl:'https://untrusted.example'}];
+test('ATS sources require server configuration and canonical official URLs',()=>{
+ assert.deepEqual(atsSources(env),[{provider:'Greenhouse',board:'example'},{provider:'Lever',board:'fixture'}]);
+ assert.deepEqual(atsSources({...env,EXTERNAL_JOBS_ENABLED:'false'}),[]);
+ const g=normalizeAts('Greenhouse','example',greenhouse)[0],l=normalizeAts('Lever','fixture',lever)[0];
+ assert.equal(g.url,'https://job-boards.greenhouse.io/example/jobs/123');assert.equal(g.id,'greenhouse:example:123');
+ assert.equal(l.url,'https://jobs.lever.co/fixture/12345678-1234-1234-1234-123456789abc/apply');
+ assert.equal(atsJobIdentity({...g,board:'../bad'}),null);
+ assert.equal(filterAts([g,l],{keywords:'SQL',location:'México'}).length,2);
+ assert.equal(filterAts([g,l],{keywords:'SQL',location:'Guadalajara'}).length,0);
+});
+test('ATS search caches public boards, filters locally and never forwards candidate query data',async()=>{
+ let calls=[];const search=openAtsSearch({env,fetcher:async(url,o)=>{calls.push(url);assert.equal(o.method,'GET');assert.equal(o.redirect,'error');assert.equal(o.body,undefined);return new Response(JSON.stringify(url.includes('greenhouse')?greenhouse:lever));}});
+ const q={keywords:'SQL',location:'Mexico',profile:'secret'};
+ assert.equal((await search(q,'Greenhouse','example')).items.length,1);
+ assert.equal((await search({...q,keywords:'Python'},'Greenhouse','example')).items.length,1);
+ assert.equal((await search(q,'Lever','fixture')).items.length,1);
+ await assert.rejects(search(q,'Greenhouse','unconfigured'),/no configurada/);
+ assert.deepEqual(calls,['https://boards-api.greenhouse.io/v1/boards/example/jobs?content=true','https://api.lever.co/v0/postings/fixture?mode=json&limit=100']);
+});
+test('Greenhouse questions use official read endpoint and only draft recognized professional fields locally',async()=>{
+ const job=normalizeAts('Greenhouse','example',greenhouse)[0];let calls=0;
+ const q=await atsQuestions(job,{env,fetcher:async(url,o)=>{calls++;assert.equal(url,'https://boards-api.greenhouse.io/v1/boards/example/jobs/123?questions=true');assert.equal(o.method,'GET');return new Response(JSON.stringify({questions:[
+ {label:'Describe your experience',required:true,fields:[{type:'textarea'}]},
+ {label:'Why are you interested?',fields:[{type:'input_text'}]},
+ {label:'What is your salary expectation?',fields:[{type:'input_text'}]},
+ {label:'Describe your disability experience',fields:[{type:'textarea'}]},
+ {label:'Skills',fields:[{type:'input_file'}]},
+ {label:'Full name',fields:[{type:'input_text'}]}],demographic_questions:[{label:'Gender'}]}));}});
+ assert.equal(q.length,2);assert.equal(calls,1);
+ const drafts=questionDrafts(q,{experience:'Proyecto SQL',contact:'private@example.com'},job);
+ assert.equal(drafts[0].answer,'Proyecto SQL');assert.match(drafts[1].answer,/Añade tu motivación/);assert.doesNotMatch(JSON.stringify(drafts),/private@example.com/);
+ assert.equal(questionDrafts(commonApplicationQuestions(),{},job)[1].answer,'');
+ assert.deepEqual(await atsQuestions({...job,board:'not-configured'},{env,fetcher:()=>{throw Error('must not fetch');}}),[]);
+});

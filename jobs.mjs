@@ -9,7 +9,9 @@ export function cleanFilters(p={}){const q=p.q||'',city=p.city||'',modality=p.mo
 export function openJobs(db){
  db.exec(`CREATE TABLE IF NOT EXISTS vacancies(id TEXT PRIMARY KEY, owner TEXT NOT NULL, generation TEXT NOT NULL, company_revision INTEGER NOT NULL, data TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('open','closed')), created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
  CREATE INDEX IF NOT EXISTS vacancies_owner ON vacancies(owner,generation);
+ CREATE INDEX IF NOT EXISTS vacancies_status_cursor ON vacancies(status,id);
  CREATE TABLE IF NOT EXISTS applications(job TEXT NOT NULL, candidate TEXT NOT NULL, generation TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(job,candidate));
+ CREATE INDEX IF NOT EXISTS applications_candidate_created ON applications(candidate,generation,created DESC);
  CREATE TRIGGER IF NOT EXISTS talvia_delete_jobs AFTER DELETE ON users BEGIN DELETE FROM applications WHERE candidate=OLD.id OR job IN (SELECT id FROM vacancies WHERE owner=OLD.id); DELETE FROM vacancies WHERE owner=OLD.id; END;`);
  db.exec('BEGIN IMMEDIATE');try{if(!db.prepare('PRAGMA table_info(vacancies)').all().some(c=>c.name==='revision'))db.exec('ALTER TABLE vacancies ADD COLUMN revision INTEGER NOT NULL DEFAULT 0');db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}
  const notifications=openNotifications(db);db.function('talvia_normalize',{deterministic:true},normalizeSearch);

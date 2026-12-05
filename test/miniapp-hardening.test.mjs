@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+test('Mini App static references resolve uniquely in HTML',()=>{
+ const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length,'duplicate HTML IDs');
+ const refs=[...app.matchAll(/\$\('([^']+)'\)/g)].map(m=>m[1]);const missing=[...new Set(refs.filter(id=>!ids.includes(id)))];assert.deepEqual(missing,[]);
+});
+function apiHarness(){let pending;const start=app.indexOf('async function api('),end=app.indexOf('const fields=',start);assert.ok(start>=0&&end>start);
+ const sandbox={AbortController,setTimeout,clearTimeout,fetch:()=>new Promise(resolve=>pending=resolve)};
+ runInNewContext("let pageEpoch=0,adminEpoch=0,me={accountVersion:'g',revisions:{}},adminSession={token:'fixture'},tg={initData:'fixture'};function clearAdminSession(){adminSession=null;adminEpoch++;}\n"+app.slice(start,end)+"\nthis.api=api;this.lock=clearAdminSession;this.navigate=()=>pageEpoch++;this.changeAccount=()=>me={accountVersion:'next'};this.unlock=()=>adminSession={token:'new'};",sandbox);
+ return {sandbox,reply:(data,ok=true)=>pending({ok,json:async()=>data})};}
+test('Mini App discards late administrative response after lock, without affecting ordinary reads',async()=>{
+ const {sandbox:s,reply}=apiHarness();let p=s.api('admin/diagnostics');s.lock();reply({secret:'old'});await assert.rejects(p,/sesión cambió/);
+ p=s.api('me');reply({ok:true});assert.equal((await p).ok,true);
+});
+test('Mini App discards stale account and page lifecycle responses including unlock',async()=>{
+ const {sandbox:s,reply}=apiHarness();let p=s.api('admin/mfa','POST',{code:'000000'});s.navigate();reply({token:'old'});await assert.rejects(p,/sesión cambió/);
+ p=s.api('agent/preferences');s.changeAccount();reply({terms:'old'});await assert.rejects(p,/sesión cambió/);
+ s.unlock();p=s.api('admin');reply({count:1});assert.equal((await p).count,1);
+});
+test('Mini App busy action preserves controls already disabled or readonly',async()=>{
+ const start=app.indexOf('let busy=false;const action='),end=app.indexOf("$('accept').onclick",start);assert.ok(start>=0&&end>start);const disabled={disabled:true},enabled={disabled:false},readOnly={readOnly:true},editable={readOnly:false};
+ const sandbox={document:{querySelectorAll:s=>s==='button'?[disabled,enabled]:[readOnly,editable]},status:()=>{},$:()=>({hidden:false})};runInNewContext(app.slice(start,end)+'\nthis.action=action;',sandbox);
+ await sandbox.action(async()=>{assert.equal(enabled.disabled,true);assert.equal(editable.readOnly,true);})();assert.equal(disabled.disabled,true);assert.equal(enabled.disabled,false);assert.equal(readOnly.readOnly,true);assert.equal(editable.readOnly,false);
+});
+
+test('Mini App cancels pending video reads and releases media on navigation',async()=>{
+ const start=app.indexOf('const mediaUrls=new Map()'),end=app.indexOf('const followupLabels=',start);assert.ok(start>=0&&end>start);let resolveFetch,signal,created=0,revoked=0;
+ const root={isConnected:true,querySelectorAll:()=>[],replaceChildren(){},append(){throw Error('late video rendered');}};
+ const sandbox={root,AbortController,setTimeout,clearTimeout,URL:{createObjectURL(){created++;return 'blob:test';},revokeObjectURL(){revoked++;}},fetch:(_,opts)=>{signal=opts.signal;return new Promise(r=>resolveFetch=r);}};
+ runInNewContext("let pageEpoch=0,me={accountVersion:'g'},tg={initData:'fixture'};\n"+app.slice(start,end)+"\nthis.play=playPresentation;this.clear=clearAllMedia;",sandbox);
+ const running=sandbox.play('video',root);sandbox.clear();assert.equal(signal.aborted,true);resolveFetch({ok:true,headers:{get:()=> 'video/mp4'},blob:async()=>({size:100})});await running;assert.equal(created,0);assert.equal(revoked,0);
+});

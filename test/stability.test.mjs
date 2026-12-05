@@ -30,6 +30,7 @@ test('flujo HTTP firmado, aislamiento, consentimiento y borrado', {timeout:20000
  assert.equal((await req('/api/consent',22,'POST',{accept:true}))[0],200);
  assert.equal((await req('/api/consent',44,'POST',{accept:true}))[0],200);
  assert.equal((await req('/api/me',22))[1].role,null);
+ await req('/api/me',11);await req('/api/me',44);
  assert.equal((await req('/api/profile',22,'PUT',{name:'X'}))[0],403);
  assert.equal((await req('/api/role',22,'POST',{role:'admin'}))[0],400);
  assert.equal((await req('/api/role',11,'POST',{role:'candidate'}))[0],403);
@@ -64,6 +65,9 @@ test('flujo HTTP firmado, aislamiento, consentimiento y borrado', {timeout:20000
  assert.equal((await req('/api/admin/company-review',11,'POST',review))[0],200);
  assert.equal((await req('/api/admin/company-review',11,'POST',review))[0],409);
  assert.equal((await req('/api/me',44))[1].company.status,'approved');
+ const ownHistory=await req('/api/company/history',44);assert.equal(ownHistory[0],200);assert.deepEqual(ownHistory[1].events.map(e=>e.status),['approved','pending']);
+ const historyPath='/api/admin/company-history/'+list.items[0].ref;assert.equal((await req(historyPath,22))[0],403);assert.equal((await req(historyPath,44))[0],403);assert.deepEqual((await req(historyPath,11))[1],ownHistory[1]);
+ assert.equal((await req('/api/admin/companies?status=approved',11))[1].items.length,1);assert.equal((await req('/api/admin/companies?status=pending',11))[1].items.length,0);assert.equal((await req('/api/admin/companies?status=invalid',11))[0],400);
  const vacancy={title:'Desarrollador ficticio',city:'Tala',description:'Prueba',salary:'',modality:'Remoto'};
  assert.equal((await req('/api/jobs',22,'POST',vacancy))[0],403);
  assert.equal((await req('/api/notifications',44))[1].enabled,false);

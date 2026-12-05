@@ -1,3 +1,4 @@
+import {mfaRequired} from './admin-mfa.mjs';
 import {isPilot,PRIVACY_VERSION} from './core.mjs';
 import {roleFor} from './roles.mjs';
 // Explicit read-only queries; never pass these aggregates to a model.
@@ -13,6 +14,7 @@ export function operationAnswer(id,record,text,operations){
  const role=roleFor(id,record);
  if(!['admin','company'].includes(role))return null;
  if(!isPilot(id)||record?.consent!==PRIVACY_VERSION||!record.generation)return 'Acepta el aviso del piloto para consultar tu espacio.';
+ if(role==='admin'&&mfaRequired())return 'Consulta el centro administrativo de la Mini App con tu segundo factor.';
  const c=role==='admin'?operations.admin():operations.companySummary(id,record.generation);
  if(!c)return 'Tu empresa debe estar aprobada para consultar su resumen de reclutamiento.';
  const lines=[role==='admin'?'Resumen global de TALVIA (piloto)':'Resumen de tu empresa (piloto)','Vacantes abiertas: '+c.jobs,'Candidaturas vigentes de vacantes abiertas: '+c.submissions,'Entrevistas futuras confirmadas: '+c.upcoming];

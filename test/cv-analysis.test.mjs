@@ -1,5 +1,30 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {cleanSuggestion,extractPdf,suggestCv,fetchCv} from '../cv-analysis.mjs';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {cleanSuggestion,extractPdf,suggestCv,fetchCv,suggestCvLocally,readCvLocally} from '../cv-analysis.mjs';
 test('propuesta CV solo campos permitidos y límites',()=>{assert.deepEqual(cleanSuggestion({education:' Test ',skills:'X',name:'ignored',admin:true}),{education:'Test',experience:'',skills:'X'});assert.equal(cleanSuggestion({skills:'x'.repeat(2500)}).skills.length,2000);assert.throws(()=>cleanSuggestion({name:'X'}));});
 test('PDF no válido rechazado antes de invocar parser',async()=>{await assert.rejects(extractPdf(Buffer.from('not PDF')));});
 test('Ollama simulado genera propuesta sin aceptar privilegios',async()=>{const settings={enabled:true,url:'http://127.0.0.1:11434',model:'test'};const fetcher=async(url,o)=>{assert.equal(url,'http://127.0.0.1:11434/api/chat');assert.equal(o.redirect,'error');return {ok:true,json:async()=>({message:{content:JSON.stringify({education:'Ficticio',admin:true})}})};};assert.deepEqual(await suggestCv('CV ficticio',{settings,fetcher}),{education:'Ficticio',experience:'',skills:''});await assert.rejects(suggestCv('x',{settings:{...settings,enabled:false},fetcher}));});
 test('descarga rechaza rutas Telegram no autorizadas',async()=>{let calls=0;await assert.rejects(fetchCv('fake','fake',async()=>{calls++;return {ok:true,json:async()=>({ok:true,result:{file_path:'../../etc/passwd'}})};}));assert.equal(calls,1);});
+
+test('local CV extraction separates facts and excludes contact details within employment and third-party references',()=>{
+ const text='Nombre ficticio\nContacto\ncorreo@example.com\nExperiencia profesional\nProyecto Python y SQL\nTeléfono: 3312345678\nEducación: Ingeniería de Software\nHabilidades técnicas\nPostgreSQL\nIdiomas\nEspañol\nReferencias\nPersona ficticia';
+ assert.deepEqual(suggestCvLocally(text),{education:'Ingeniería de Software',experience:'Proyecto Python y SQL',skills:'PostgreSQL',contact:'correo@example.com',languages:'Español'});
+ assert.throws(()=>suggestCvLocally('Texto sin campos\nReferencias\nPersona ficticia'),/Sin datos extraíbles/);
+});
+test('local PDF reader requires scan before extraction and blocks unsafe or empty documents',async()=>{
+ const bytes=Buffer.from('%PDF-1.4\n%%EOF\n');let events=[];
+ await assert.rejects(readCvLocally(bytes,{extract:async()=>{assert.fail('must scan');}}),/Escáner requerido/);
+ await assert.rejects(readCvLocally(bytes,{scan:async()=>{throw Error('blocked');},extract:async()=>{assert.fail('must not extract');}}),/blocked/);
+ assert.deepEqual(await readCvLocally(bytes,{scan:async b=>{assert.equal(b,bytes);events.push('scan');},extract:async()=>{events.push('extract');return 'Skills: SQL';}}),{skills:'SQL'});
+ assert.deepEqual(events,['scan','extract']);
+});
+
+test('CV maps fourteen independent profile fields without inventing absent values',()=>{
+ const text=['Nombre completo: Candidato Ficticio','Ciudad y estado: Tala, Jalisco','Puesto o especialidad: Desarrollador','Correo: candidato@example.com','Educación: Ingeniería de Software','Experiencia profesional','Proyecto ficticio','Habilidades técnicas: Python, SQL','Expectativa salarial: 18000 MXN/mes','Modalidad preferida: Remoto','Habilidades blandas: Comunicación','Idiomas: Inglés B2','Disponibilidad: Inmediata','Certificaciones: SQL, Entidad ficticia, 2026','Referencias profesionales','Supervisor directo','Nombre de tercero','Teléfono: 3312345678'].join('\n');
+ const result=suggestCvLocally(text);
+ assert.deepEqual(result,{name:'Candidato Ficticio',city:'Tala, Jalisco',headline:'Desarrollador',education:'Ingeniería de Software',experience:'Proyecto ficticio',skills:'Python, SQL',salary:'18000 MXN/mes',modality:'Remoto',contact:'candidato@example.com',softSkills:'Comunicación',languages:'Inglés B2',availability:'Inmediata',certifications:'SQL, Entidad ficticia, 2026',references:'Supervisor directo'});
+ assert.deepEqual(suggestCvLocally('Idiomas: Inglés B2'),{languages:'Inglés B2'});
+ assert.deepEqual(suggestCvLocally('Experiencia\nProyecto de SQL\nCorreo: otro@example.com\nEducación\nIngeniería'),{experience:'Proyecto de SQL',education:'Ingeniería'});
+});
+test('generated TALVIA header is recognized without treating an unlabeled generic title as a name',()=>{
+ assert.deepEqual(suggestCvLocally('TALVIA | PERFIL PROFESIONAL\nCandidato ficticio\nDesarrollo de software\nEducación\nIngeniería'),{name:'Candidato ficticio',headline:'Desarrollo de software',education:'Ingeniería'});
+ assert.deepEqual(suggestCvLocally('Currículum\nDesarrollo de software\nEducación\nIngeniería'),{education:'Ingeniería'});
+});

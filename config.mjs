@@ -9,9 +9,13 @@ export function appUrl(value){
 export function loadLocalEnv(file='.env',target=process.env){
  if((statSync(file).mode&0o077)!==0)throw Error('Archivo .env no privado');
  const parsed=parseEnv(readFileSync(file,'utf8'));
- for(const k of ['BOT_TOKEN','APP_URL','PORT','DATA_DIR','ADMIN_IDS','PILOT_IDS','EXPECTED_BOT_USERNAME','OLLAMA_URL','OLLAMA_MODEL','AI_ENABLED','CV_ANALYSIS_ENABLED','AUTO_APPLY_ENABLED','OPEN_REGISTRATION','VOICE_PRACTICE_ENABLED','VOICE_WHISPER_BIN','VOICE_WHISPER_MODEL','VOICE_TTS_ENABLED','VOICE_COACH_ENABLED','VOICE_PIPER_BIN','VOICE_PIPER_MODEL','VOICE_PIPER_CONFIG']){
+ for(const k of ['BOT_TOKEN','APP_URL','PORT','DATA_DIR','ADMIN_IDS','ADMIN_MFA_REQUIRED','PILOT_IDS','EXPECTED_BOT_USERNAME','OLLAMA_URL','OLLAMA_MODEL','GROQ_API_KEY','TALVIA_GROQ_ENABLED','JOOBLE_API_KEY','EXTERNAL_JOBS_ENABLED','GREENHOUSE_BOARDS','LEVER_BOARDS','AI_ENABLED','CV_ANALYSIS_ENABLED','PDF_SCAN_ENABLED','AUTO_APPLY_ENABLED','OPEN_REGISTRATION','VOICE_PRACTICE_ENABLED','VOICE_WHISPER_BIN','VOICE_WHISPER_MODEL','VOICE_TTS_ENABLED','VOICE_COACH_ENABLED','VOICE_COACH_TTS_ENABLED','VOICE_LIVE_ENABLED','VOICE_PIPER_BIN','VOICE_PIPER_MODEL','VOICE_PIPER_CONFIG']){
   if(Object.hasOwn(parsed,k))target[k]=parsed[k];else delete target[k];
  }
  if(!['','true','false'].includes(target.OPEN_REGISTRATION||''))throw Error('OPEN_REGISTRATION inválido');
+ if(!['','true','false'].includes(target.ADMIN_MFA_REQUIRED||''))throw Error('ADMIN_MFA_REQUIRED inválido');
+ if(!['','true','false'].includes(target.PDF_SCAN_ENABLED||''))throw Error('PDF_SCAN_ENABLED inválido');
+ if(!['','true','false'].includes(target.TALVIA_GROQ_ENABLED||''))throw Error('TALVIA_GROQ_ENABLED inválido');
+ if(!['','true','false'].includes(target.EXTERNAL_JOBS_ENABLED||''))throw Error('EXTERNAL_JOBS_ENABLED inválido');
  return target;
 }
