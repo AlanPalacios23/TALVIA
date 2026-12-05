@@ -44,7 +44,7 @@ export function suggestCvLocally(text){
   const match=headings.find(([,pattern])=>pattern.test(norm));let value=line;
   if(match){
    // A reference's phone/email is not the candidate's contact.
-   if(referenceBlock&&match[0]==='contact')continue;
+   if(match[0]==='contact'&&(referenceBlock||(['experience','education','certifications'].includes(field)&&!/^(?:contacto(?: profesional)?|contact(?: information)?)$/.test(norm))))continue;
    field=match[0];referenceBlock=field==='references';value=rest.join(':').trim();if(!value)continue;
   }
   if(!field||sensitive.test(value))continue;
