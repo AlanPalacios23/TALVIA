@@ -6,7 +6,7 @@ import {decrypt,readKey} from './encrypted-backup.mjs';
 import {openStore} from './store.mjs';
 import {openJobs} from './jobs.mjs';
 import {openAgent} from './agent.mjs';
-const tables=['users','vacancies','applications','agent_submissions','followup_state','followup_events','commercial_cases','commercial_statements','commercial_payment_lab','commercial_payment_lab_events'];
+const tables=['users','company_review_history','vacancies','applications','agent_submissions','followup_state','followup_events','commercial_cases','commercial_statements','commercial_payment_lab','commercial_payment_lab_events'];
 function counts(db){return Object.fromEntries(tables.filter(t=>db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(t)).map(t=>[t,db.prepare('SELECT count(*) AS n FROM '+t).get().n]));}
 function integrity(db){if(db.prepare('PRAGMA integrity_check').get().integrity_check!=='ok')throw Error('Integridad inválida');}
 export function rehearseUpgrade(archive,keyPath=join(homedir(),'.config/talvia/backup.key')){
