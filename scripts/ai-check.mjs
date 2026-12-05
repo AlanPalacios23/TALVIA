@@ -9,9 +9,15 @@ try{
  if(override){const model=override.slice(8);if(!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,100}$/.test(model))throw Error('Modelo inválido');settings.model=model;}
  const live={...settings,enabled:true};
  await check('Ollama local y modelo disponible: '+settings.model,async()=>{if(!(await listModels(settings)).includes(settings.model))throw Error('Modelo no instalado');});
- if(['--roles','--role-context','--generate'].some(flag=>process.argv.includes(flag))){stage='reserva de inferencia local';gate=openInferenceGate();release=gate.acquire();if(!release)throw Error('Motor local ocupado');}
+ if(['--roles','--role-context','--generate','--conversation'].some(flag=>process.argv.includes(flag))){stage='reserva de inferencia local';gate=openInferenceGate();release=gate.acquire();if(!release)throw Error('Motor local ocupado');}
  if(process.argv.includes('--roles')){for(const role of ['admin','company','candidate'])await check('saludo natural '+role,async()=>{const answer=await roleAssistant(role,'Holaa',{settings:live});console.log('Respuesta ficticia '+role+': '+answer);});}
  if(process.argv.includes('--role-context')){for(const role of ['company','admin'])await check('seguimiento natural '+role,async()=>{const query=role==='company'?'¿Cómo publico una vacante?':'¿Cómo reviso una empresa?';const answer=await roleAssistant(role,query,{settings:live});const next=await roleAssistant(role,'¿Y cuál sería el siguiente paso?',{settings:live,recent:[{query,answer}]});console.log('Respuesta ficticia '+role+': '+answer+' / '+next);});}
+ if(process.argv.includes('--conversation')){
+  const recent=[];
+  for(const query of ['Hola quien eres ?','Cómo puedo mejorar mi perfil profesional?','¿Y cómo puedo explicar mis proyectos?']){
+   const answer=await check('conversación natural de candidato',()=>roleAssistant('candidate',query,{settings:live,recent}));console.log('Pregunta ficticia: '+query+'\nRespuesta IA: '+answer);recent.push({query,answer});
+  }
+ }
  if(process.argv.includes('--generate')){
   console.log('Límite por inferencia: '+CPU_INFERENCE.timeoutMs/1000+' s; contexto '+CPU_INFERENCE.numCtx+'; máximo '+CPU_INFERENCE.conversationTokens+' tokens; seguimiento '+CPU_INFERENCE.followupTokens+' tokens (96 para orientación directa).');
   await check('generación de ayuda',()=>assist('ayuda',{settings:live}));
