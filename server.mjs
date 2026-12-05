@@ -22,7 +22,7 @@ const store=openStore(),jobs=openJobs(store.db),agent=openAgent(store.db,jobs),p
 const files=new Map([['/',['index.html','text/html']],['/app.js',['app.js','text/javascript']],['/voice-vad.mjs',['voice-vad.mjs','text/javascript']],['/voice-events.mjs',['voice-events.mjs','text/javascript']],['/style.css',['style.css','text/css']]]);
 const mfa=openAdminMfa(store.db,{eligible:(id,g)=>{const u=store.get(id);return !!(u&&u.generation===g&&u.consent===PRIVACY_VERSION&&isPilot(id)&&roleFor(id,u)==='admin');}});
 const resources=resourceMonitor(process.env.DATA_DIR||'./data');
-const MAX_BODY=24000;let videoDownloads=0,audioReads=0;
+const MAX_BODY=24000;let videoDownloads=0,audioReads=0,jsonReads=0;
 const inferenceGate=openInferenceGate();
 const live=createLiveVoice({acquire:()=>inferenceGate.acquire(),eligible:(id,g)=>{const u=store.get(id);return !!(u&&u.generation===g&&u.consent===PRIVACY_VERSION&&isPilot(id)&&roleFor(id,u)==='candidate');}});
 const voiceEvents=createVoiceEvents({lookup:(...args)=>live.get(...args)});
@@ -39,9 +39,10 @@ function expected(req,current,k){const generation=req.headers['x-talvia-account'
 function reply(res,status,data){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(data));}
 function fail(status,message){return Object.assign(new Error(message),{httpStatus:status});}
 async function body(req){
+ if(jsonReads>=16){req.resume();throw fail(503,'Servicio ocupado; reintenta la solicitud');}
  if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||'')){req.resume();throw fail(415,'Se requiere JSON');}
  if(Number(req.headers['content-length'])>MAX_BODY){req.resume();throw fail(413,'Solicitud demasiado grande');}
- const parsed=await new Promise((resolve,reject)=>{
+ jsonReads++;let parsed;try{parsed=await new Promise((resolve,reject)=>{
   let chunks=[],size=0,done=false;
   const timer=setTimeout(()=>finish(fail(408,'Tiempo de solicitud agotado')),8000);timer.unref();
   function finish(err,value){if(done)return;done=true;clearTimeout(timer);chunks=[];if(err)reject(err);else resolve(value);}
@@ -49,7 +50,7 @@ async function body(req){
   req.on('end',()=>{if(done)return;try{const p=JSON.parse(Buffer.concat(chunks).toString());if(!p||typeof p!=='object'||Array.isArray(p))throw Error();finish(null,p);}catch{finish(fail(400,'JSON inválido'));}});
   req.on('error',()=>finish(fail(400,'Solicitud interrumpida')));
   req.on('aborted',()=>finish(fail(400,'Solicitud interrumpida')));
- });
+ });}finally{jsonReads--;}
  if(req.adminMfaCheck&&!req.adminMfaCheck())throw Object.assign(fail(403,'Segundo factor requerido'),{responseCode:'MFA_REQUIRED'});return parsed;
 }
 const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAliveTimeout:5000,maxHeaderSize:20000},async(req,res)=>{const started=Date.now(),complete=stats.begin();res.once('finish',()=>complete(res.statusCode,Date.now()-started));res.once('close',()=>complete(null,Date.now()-started));try{
