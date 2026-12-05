@@ -128,3 +128,5 @@ test('local synthetic payment action requires consent and reconciles only pendin
  assert.equal(l.simulate(5,g(5),ref,false),null);assert.equal(l.simulate(1,g(1),ref,true),null);
  assert.deepEqual(l.simulate(5,g(5),ref,true),{simulation:true,status:'settled'});assert.equal(l.simulate(5,g(5),ref,true),null);assert.equal(l.cancel(5,g(5),ref,true),false);
 }));
+
+test('grouped commercial totals exclude suspended and stale company revisions',()=>fixture(({s,a,g,ref,hire})=>{const c=labFixture(a,g,ref,hire);assert.equal(c.summary(5,g(5),'admin').amounts.reviewed,699900);s.company(1,{name:'Empresa ficticia',status:'approved'});assert.equal(c.summary(5,g(5),'admin').amounts.reviewed,0);assert.equal(c.summary(1,g(1),'company').amounts.issued,0);assert.equal(c.reconciliation(5,g(5),'admin').checked,0);}));
