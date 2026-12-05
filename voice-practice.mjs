@@ -35,7 +35,7 @@ export async function downloadVoice(token,v,{fetcher=fetch,signal}={}){
  try{while(true){const {done,value}=await reader.read();if(done)break;n+=value.length;if(n>MAX_VOICE||n>v.size)throw Error('Límite excedido');chunks.push(Buffer.from(value));}}finally{await reader.cancel().catch(()=>{});}
  const bytes=Buffer.concat(chunks);if(n!==v.size||bytes.subarray(0,4).toString()!=='OggS')throw Error('Audio inválido');return bytes;
 }
-export function validBrowserAudio(bytes,format){return Buffer.isBuffer(bytes)&&bytes.length>=4&&bytes.length<=MAX_VOICE&&({ogg:()=>bytes.subarray(0,4).toString()==='OggS',webm:()=>bytes.subarray(0,4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3])),mp4:()=>bytes.subarray(4,8).toString()==='ftyp'}[format]?.()===true);}
+export function validBrowserAudio(bytes,format){return Buffer.isBuffer(bytes)&&bytes.length>=4&&bytes.length<=MAX_VOICE&&typeof format==='string'&&['ogg','webm','mp4'].includes(format)&&({ogg:()=>bytes.subarray(0,4).toString()==='OggS',webm:()=>bytes.subarray(0,4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3])),mp4:()=>bytes.subarray(4,8).toString()==='ftyp'}[format]?.()===true);}
 export async function transcribeVoice(bytes,{settings=voiceSettings(),signal,runner=exec,format='ogg'}={}){
  if(!validBrowserAudio(bytes,format))throw Error('Audio inválido');
  await checkVoiceEngine(settings);signal?.throwIfAborted();
