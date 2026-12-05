@@ -32,7 +32,7 @@ test('HTTP integration: signed roles, commercial simulation, restart persistence
   const health=await call('/health',null,200);assert.equal(health.resources,undefined);await call('/ready',null,200);
   await call('/api/admin/diagnostics',2,403);const diag=await call('/api/admin/diagnostics',5,200);assert.ok(diag.resources.host.totalRamMiB>0);assert.ok(diag.api.requests>0);
   await call('/api/admin/company-review',5,409,'POST',{ref:g(1),revision:1,status:'suspended',reason:'Prueba ficticia'},'stale');
-  for(const file of ['/','/app.js','/style.css','/voice-vad.mjs','/voice-events.mjs']){const response=await fetch(running.base+file);assert.equal(response.status,200);assert.ok((await response.text()).length>0);}
+  for(const file of ['/','/app.js','/style.css','/voice-vad.mjs','/voice-events.mjs']){const response=await fetch(running.base+file);assert.equal(response.status,200);const content=await response.text();assert.ok(content.length>0);assert.match(response.headers.get('content-security-policy'),/object-src 'none'/);assert.equal(response.headers.get('cache-control'),'no-store');const head=await fetch(running.base+file,{method:'HEAD'});assert.equal(head.status,200);assert.equal(Number(head.headers.get('content-length')),Buffer.byteLength(content));assert.equal(await head.text(),'');}
   await call(detail,null,401);await call(detail,3,404);await call('/api/commercial/summary',2,403);await call('/api/voice-live',2,403);await call(lab,1,403);
   await call('/api/role',2,409,'POST',{role:'company'},'stale');
   await call('/api/jobs',1,409,'POST',{title:'Obsoleta'},'stale');
