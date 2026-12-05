@@ -86,3 +86,5 @@ export async function atsQuestions(job,{env=process.env,fetcher=fetch}={}){
 export function questionDrafts(questions,profile,job){
  return questions.map(q=>({...q,answer:q.topic==='motivation'?'Me interesa conocer más sobre la oportunidad de '+job.title+'. [Añade tu motivación personal antes de enviar.]':String(profile?.[q.topic]||'').slice(0,1500),notice:'Borrador local: comprueba que responde exactamente a la pregunta y tradúcelo si es necesario.'}));
 }
+
+export function commonApplicationQuestions(){return [{label:'¿Por qué te interesa esta oportunidad?',topic:'motivation',required:false},{label:'Resume tu experiencia relevante',topic:'experience',required:false},{label:'¿Qué habilidades técnicas puedes aportar?',topic:'skills',required:false},{label:'Describe tu formación profesional',topic:'education',required:false}];}
