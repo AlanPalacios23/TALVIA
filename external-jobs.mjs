@@ -35,10 +35,10 @@ export function openExternalSearch(db,{env=process.env,fetcher=fetch,clock=Date.
   if(!reserved.changes)throw Error('Se alcanzó el límite diario de búsquedas externas.');
   active++;
   try{
-   const r=await fetcher('https://'+host+'/api/'+env.JOOBLE_API_KEY,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data),redirect:'error',signal:AbortSignal.timeout(8000)});
+   const signal=AbortSignal.timeout(8000);const r=await fetcher('https://'+host+'/api/'+env.JOOBLE_API_KEY,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data),redirect:'error',signal});
    if(r.status===429)throw Error('Cuota de Jooble agotada temporalmente.');
    if(!r.ok)throw Error('Jooble no disponible.');
-   const value=normalizeJooble(await readModelJson(r,{maxBytes:512*1024}));
+   const value=normalizeJooble(await readModelJson(r,{maxBytes:512*1024,signal}));
    for(const [k,v] of cache)if(v.until<=now)cache.delete(k);while(cache.size>=100)cache.delete(cache.keys().next().value);
    cache.set(key,{until:now+300000,value});return value;
   }catch(e){if(e.message==='Cuota de Jooble agotada temporalmente.')throw e;throw Error('Jooble no disponible. Intenta nuevamente.');}finally{active--;}
