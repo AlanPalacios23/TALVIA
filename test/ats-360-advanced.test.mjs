@@ -6,6 +6,8 @@ import {join} from 'node:path';
 import {openStore} from '../store.mjs';
 import {openJobs} from '../jobs.mjs';
 import {openAgent} from '../agent.mjs';
+import {openPresentation} from '../presentation.mjs';
+import {openDossier} from '../dossier.mjs';
 import {openCandidateChat} from '../candidate-chat.mjs';
 
 async function fixture(fn){
@@ -90,3 +92,11 @@ test('chat offer decision requires a confirmation code',()=>fixture(async({s,j,a
  await chat.handle(2,'/confirmar '+code,send);
  assert.equal(f.detail(2,g(2),ref).stage,'offer_accepted');
 }));
+
+test('terminal rejection removes video access while preserving candidate video',()=>fixture(({s,a,g,job2,ref2})=>{
+ const p=openPresentation(s.db);assert.equal(p.begin(4,g(4)),true);assert.equal(p.receive(4,g(4),{file_id:'fixture',mime_type:'video/mp4',duration:60,file_size:100}),true);
+ const v=p.metadata(4,g(4));assert.equal(a.submit(4,g(4),job2,0,1,true,v.version),ref2);
+ assert.ok(p.companyVideo(1,g(1),ref2));assert.equal(a.followup.update(1,g(1),ref2,0,'reviewing',''),true);
+ assert.equal(a.followup.update(1,g(1),ref2,1,'not_selected',''),true);assert.equal(p.companyVideo(1,g(1),ref2),null);assert.equal(a.record360(1,g(1),ref2).hasVideo,false);assert.ok(p.metadata(4,g(4)));
+}));
+test('expired document intake is not reported as pending',()=>fixture(({s,g})=>{let now=1000;const d=openDossier(s.db,{clock:()=>now});assert.equal(d.begin(2,g(2),'certificado','Documento ficticio'),true);assert.equal(d.pending(2,g(2)),true);now+=900001;assert.equal(d.pending(2,g(2)),false);assert.equal(d.receive(2,g(2),{file_id:'fixture',mime_type:'application/pdf',file_name:'fixture.pdf',file_size:20}),null);}));
