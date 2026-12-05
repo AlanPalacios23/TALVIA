@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {createHmac} from 'node:crypto';
+import {openStore} from '../store.mjs';
+import {openJobs} from '../jobs.mjs';
+import {openAgent} from '../agent.mjs';
+
+const token='123456:synthetic_integration_token';
+const flags={AI_ENABLED:'false',CV_ANALYSIS_ENABLED:'false',AUTO_APPLY_ENABLED:'false',VOICE_PRACTICE_ENABLED:'false',VOICE_TTS_ENABLED:'false',VOICE_COACH_ENABLED:'false',VOICE_COACH_TTS_ENABLED:'false',VOICE_LIVE_ENABLED:'false',OPEN_REGISTRATION:'false',PILOT_IDS:'1,2,3,5',ADMIN_IDS:'5'};
+function signed(id){const p=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id,first_name:'Prueba'})});const data=[...p].sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>k+'='+v).join('\n');const secret=createHmac('sha256','WebAppData').update(token).digest();p.set('hash',createHmac('sha256',secret).update(data).digest('hex'));return p.toString();}
+async function start(dir){const proc=spawn(process.execPath,['server.mjs'],{env:{...process.env,...flags,DATA_DIR:dir,BOT_TOKEN:token,PORT:'0'},stdio:['ignore','pipe','pipe']});let output='',err='';proc.stderr.on('data',x=>{err+=x.toString().slice(0,4000);});let timer;
+ try{const port=await new Promise((resolve,reject)=>{timer=setTimeout(()=>reject(Error('Servidor de prueba no inició')),10000);proc.once('error',reject);proc.once('exit',code=>reject(Error('Servidor de prueba terminó: '+code+' '+err)));proc.stdout.on('data',x=>{output+=x.toString();const m=output.match(/Mini App local iniciada en puerto (\d+)/);if(m)resolve(Number(m[1]));});});return {proc,base:'http://127.0.0.1:'+port};}
+ catch(e){proc.kill('SIGKILL');throw e;}finally{clearTimeout(timer);}
+}
+async function stop(proc){if(!proc||proc.exitCode!==null||proc.signalCode!==null)return;const exited=once(proc,'exit');proc.kill('SIGTERM');const timer=setTimeout(()=>proc.kill('SIGKILL'),5000);try{const [code,signal]=await exited;assert.equal(code,0,'cierre ordenado de servidor: '+signal);}finally{clearTimeout(timer);}}
+test('HTTP integration: signed roles, commercial simulation, restart persistence and privacy', {timeout:40000},async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'talvia-http-commercial-'));const old=Object.fromEntries(Object.keys(flags).map(k=>[k,process.env[k]]));Object.assign(process.env,flags);
+ let child;
+ try{
+  const store=openStore(dir);let g,ref;
+  try{const jobs=openJobs(store.db),agent=openAgent(store.db,jobs);for(const id of [1,2,3,5]){store.consent(id,'0.1');if(id!==5)store.selectRole(id,id===2?'candidate':'company');}g=id=>generations[id];const generations=Object.fromEntries([1,2,3,5].map(id=>[id,store.get(id).generation]));for(const id of [1,3])store.company(id,{name:'Empresa ficticia',status:'approved'});store.profile(2,{name:'Prueba',headline:'Backend'});const job=jobs.publish(1,g(1),{title:'Backend',city:'Tala',modality:'Remoto',description:'Prueba',salary:''});ref=agent.submit(2,g(2),job,0,1,true);assert.ok(ref);const a=agent.commercial.agreement(1,g(1));assert.equal(agent.commercial.acceptAgreement(1,g(1),a.policy,a.companyRevision,true),true);assert.equal(agent.commercial.quote(1,g(1),ref,'core',true),true);assert.equal(agent.followup.update(1,g(1),ref,0,'reviewing',''),true);assert.equal(agent.followup.update(1,g(1),ref,1,'offer','Oferta ficticia'),true);assert.equal(agent.followup.decideOffer(2,g(2),ref,2,'accept',true),true);assert.equal(agent.followup.update(1,g(1),ref,3,'hired',''),true);}finally{store.db.close();}
+  let running=await start(dir);child=running.proc;
+  async function call(path,id,status,method='GET',body,version){const headers={};if(id!==null){headers['x-telegram-init-data']=signed(id);headers['x-talvia-account']=version??g(id)??'unknown';}if(body!==undefined)headers['content-type']='application/json';const res=await fetch(running.base+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(5000)});assert.equal(res.status,status,method+' '+path+' role '+id);return res.json();}
+  const detail='/api/commercial/case/'+ref,lab='/api/commercial/payment-lab/'+ref;
+  await call('/health',null,200);await call('/ready',null,200);
+  for(const file of ['/','/app.js','/style.css','/voice-vad.mjs','/voice-events.mjs']){const response=await fetch(running.base+file);assert.equal(response.status,200);assert.ok((await response.text()).length>0);}
+  await call(detail,null,401);await call(detail,3,404);await call('/api/commercial/summary',2,403);await call('/api/voice-live',2,403);await call(lab,1,403);
+  const candidate=await call(detail,2,200);assert.equal(candidate.case.fee,undefined);
+  await call(detail,2,409,'POST',{action:'confirm',revision:1,decision:'joined',confirm:true},'stale');
+  await call(detail,2,200,'POST',{action:'confirm',revision:1,decision:'joined',confirm:true});
+  await call(detail,5,200,'POST',{action:'review',revision:2,decision:'review',confirm:true});
+  await call(detail,5,200,'POST',{action:'issue-statement',revision:3,confirm:true});
+  await call(lab,5,200,'POST',{action:'begin',revision:1,confirm:true});
+  const first=await call(lab,5,200);assert.equal(first.payment.status,'pending');
+  await call(detail,5,409,'POST',{action:'settle-statement',revision:1,amount:699900,externalRef:'SIM-HTTP-MANUAL',confirm:true});
+  await stop(child);child=null;running=await start(dir);child=running.proc;
+  assert.equal((await call(lab,5,200)).payment.session,first.payment.session);
+  await call(lab,5,200,'POST',{action:'simulate',confirm:true});await call(lab,5,409,'POST',{action:'simulate',confirm:true});
+  assert.equal((await call('/api/commercial/summary',1,200)).amounts.settled,699900);assert.equal((await call('/api/commercial/summary',3,200)).amounts.settled,0);
+  assert.equal((await call('/api/commercial/reconciliation',5,200)).totalIssues,0);
+  await call('/api/me',2,200,'DELETE');await call(detail,1,404);assert.equal((await call('/api/commercial/summary',5,200)).amounts.settled,0);
+ }finally{try{await stop(child);}finally{for(const [k,v] of Object.entries(old))if(v===undefined)delete process.env[k];else process.env[k]=v;rmSync(dir,{recursive:true,force:true});}}
+});
