@@ -1,3 +1,4 @@
+import {groqChat,GroqUnavailable,groqSettings} from './groq-chat.mjs';
 import {readModelJson,modelContent} from './model-response.mjs';
 import {aiSettings,localOllama,CPU_INFERENCE} from './ai.mjs';
 import {canInterpret,conversationalRole} from './chat-consent.mjs';
@@ -26,9 +27,15 @@ export function repeatsAnswer(answer,recent){
  const grams=triples(a);
  return recent.some(t=>{const b=normalizedWords(t.answer);if(b.length<8)return false;const old=triples(b);let shared=0;for(const g of grams)if(old.has(g))shared++;return shared/Math.min(grams.size,old.size)>=0.75&&Math.min(a.length,b.length)/Math.max(a.length,b.length)>=0.65;});
 }
-export async function roleAssistant(role,text,{settings=aiSettings(),fetcher=fetch,signal,recent=[]}={}){
+export async function roleAssistant(role,text,{settings=aiSettings(),fetcher=fetch,signal,recent=[],cloud=false,cloudSettings}={}){
  if(!settings.enabled||!conversationalRole(role)||!canInterpret(text))throw Error('Consulta no disponible');
  const history=isGreeting(text)?[]:contextPayload(recent,[],4).recent;
+ if(cloud){
+  try{const answer=safeCoaching(await groqChat(conversationMessages(role,text,history),{settings:cloudSettings??groqSettings(),fetcher,signal}));
+   if(!answer||answer.length>650||/^[{\[]/.test(answer)||repeatsAnswer(answer,history))throw Error('Orientación contextual inválida');
+   return answer;
+  }catch(e){if(!(e instanceof GroqUnavailable))throw e;signal?.throwIfAborted();}
+ }
  const deadline=signal?AbortSignal.any([signal,AbortSignal.timeout(CPU_INFERENCE.timeoutMs)]):AbortSignal.timeout(CPU_INFERENCE.timeoutMs);
  for(let attempt=0;attempt<2;attempt++){
   const r=await fetcher(localOllama(settings.url)+'/api/chat',{method:'POST',redirect:'error',headers:{'content-type':'application/json'},signal:deadline,body:JSON.stringify({model:settings.model,stream:false,think:false,keep_alive:CPU_INFERENCE.keepAlive,options:{num_predict:112,num_ctx:CPU_INFERENCE.numCtx,temperature:attempt?0.4:0.3,repeat_penalty:1.12},messages:conversationMessages(role,text,history,attempt>0)})});
