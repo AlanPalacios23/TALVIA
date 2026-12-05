@@ -35,3 +35,5 @@ button{font-size:14px;font-weight:650;min-height:44px;border-radius:10px;padding
 @media(max-width:360px){main{padding-inline:12px}.panel{padding:15px 12px}nav button{font-size:11px;padding:9px 6px}.profile-identity{grid-template-columns:44px minmax(0,1fr)}.profile-avatar{width:44px;height:44px}}
 
 .external-job{padding:15px 0;border-top:1px solid var(--border)}.external-job h3{margin:0 0 5px}.external-job p{margin:4px 0 8px}.external-job a{display:inline-block;padding:10px 0;font-size:14px}.external-job .simple-detail{margin:8px 0}
+
+#external-draft{margin:16px 0;padding:16px 0;border-top:1px solid var(--border);scroll-margin-top:70px}#external-draft button,#external-draft a{display:block;width:100%;text-align:left;margin:5px 0}#external-draft textarea{min-height:120px}#external-tracking{margin-top:12px}#external-results .external-job button{display:inline-block;padding-inline:0;margin-right:16px}
