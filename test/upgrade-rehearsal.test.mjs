@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {initKey,encryptedSnapshot} from '../encrypted-backup.mjs';
-import {rehearseUpgrade} from '../upgrade-rehearsal.mjs';
+import {rehearseUpgrade,fingerprints,assertPreserved} from '../upgrade-rehearsal.mjs';
 import {checkFlags} from '../scripts/upgrade-check.mjs';
 test('encrypted migration rehearsal preserves legacy source and verifies idempotent initialization',()=>{
  const root=mkdtempSync(join(tmpdir(),'talvia-upgrade-test-')),data=join(root,'data'),backups=join(root,'backups'),key=join(root,'key');mkdirSync(data,{mode:0o700});
@@ -17,4 +17,11 @@ test('encrypted migration rehearsal preserves legacy source and verifies idempot
 test('controlled upgrade refuses experimental voice flags',()=>{
  assert.doesNotThrow(()=>checkFlags({VOICE_LIVE_ENABLED:'false',VOICE_COACH_TTS_ENABLED:'false'}));
  for(const key of ['VOICE_LIVE_ENABLED','VOICE_COACH_TTS_ENABLED','AI_ENABLED'])assert.throws(()=>checkFlags({[key]:'true'}));
+});
+
+test('migration fingerprints reject same-count modifications and preserve typed values with added columns',()=>{
+ const db=new DatabaseSync(':memory:');try{db.exec("CREATE TABLE sample(id INTEGER PRIMARY KEY,value TEXT,data BLOB); INSERT INTO sample VALUES(9007199254740993,'ficticio',x'00FF'); INSERT INTO sample VALUES(2,'otro',NULL)");const before=fingerprints(db);
+ db.exec("ALTER TABLE sample ADD COLUMN extra TEXT DEFAULT 'new'");assert.doesNotThrow(()=>assertPreserved(db,before));
+ db.exec("UPDATE sample SET value='changed' WHERE id=2");assert.throws(()=>assertPreserved(db,before),/Contenido de tabla modificado/);
+ }finally{db.close();}
 });
