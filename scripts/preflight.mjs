@@ -1,3 +1,4 @@
+import {mfaRequired,readAdminKey} from '../admin-mfa.mjs';
 import {statSync,accessSync,constants} from 'node:fs';
 import net from 'node:net';
 import {appUrl} from '../config.mjs';
@@ -18,6 +19,7 @@ try{
  assert(Number.isInteger(port)&&port>1023&&port<65536,'Puerto válido');
  for(const key of ['PILOT_IDS','ADMIN_IDS'])assert((process.env[key]||'').split(',').every(x=>!x.trim()||/^[1-9]\d*$/.test(x.trim())),key+' contiene solo IDs numéricos');
  assert(['true','false',''].includes(process.env.AI_ENABLED||''),'Bandera IA válida');if(process.env.AI_ENABLED==='true'){const settings=aiSettings();assert((await listModels(settings)).includes(settings.model),'Modelo Ollama local disponible');}else console.log('PASS: IA deshabilitada');
+ if(mfaRequired()){const ids=(process.env.ADMIN_IDS||'').split(',').map(x=>x.trim()).filter(Boolean);if(!ids.length)throw Error('Sin administradores MFA');for(const id of ids)readAdminKey(id);console.log('PASS: claves MFA locales disponibles');}
  const voice=await preflightVoice();console.log('PASS: configuración de voz coherente; STT '+(voice.stt?'habilitado':'deshabilitado')+', TTS '+(voice.tts?'habilitado':'deshabilitado')+', Live '+(voice.live?'habilitado':'deshabilitado'));
  const db=new DatabaseSync(':memory:');db.close();console.log('PASS: SQLite disponible');
  const pm2=spawnSync('pm2',['--version'],{stdio:'ignore',timeout:10000});assert(pm2.status===0,'PM2 disponible');
