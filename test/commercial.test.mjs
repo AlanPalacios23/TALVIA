@@ -1,4 +1,6 @@
 import test from 'node:test';
+import {createHmac} from 'node:crypto';
+import {openPaymentLab} from '../payment-lab.mjs';
 import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -95,4 +97,34 @@ test('reconciliation diagnostic is admin-only and detects inconsistent simulated
  assert.equal(c.reconciliation(1,g(1),'company'),null);assert.deepEqual(c.reconciliation(5,g(5),'admin').issues,[]);
  s.db.prepare('UPDATE commercial_statements SET amount=amount-1 WHERE ref=?').run(ref);
  const d=c.reconciliation(5,g(5),'admin');assert.equal(d.checked,1);assert.equal(d.totalIssues,1);assert.deepEqual(d.issues,[{ref,flags:['amount_mismatch']}]);
+}));
+
+function labFixture(a,g,ref,hire){const c=a.commercial;c.quote(1,g(1),ref,'core',true);hire();c.confirm(2,g(2),ref,1,'joined',true);c.review(5,g(5),ref,2,'review',true);c.issueStatement(5,g(5),ref,3,true);return c;}
+function signedLab(session,document,amount,{event='evt_lab_fixture',payment='pi_lab_fixture',live=false}={}){const secret='whsec_lab_synthetic_fixture_123456';const raw=Buffer.from(JSON.stringify({object:'event',id:event,livemode:live,type:'checkout.session.completed',data:{object:{object:'checkout.session',id:session,livemode:live,client_reference_id:document,mode:'payment',status:'complete',payment_status:'paid',currency:'mxn',amount_total:amount,payment_intent:payment}}}));const t=Math.floor(Date.now()/1000);return [raw,'t='+t+',v1='+createHmac('sha256',secret).update(t+'.').update(raw).digest('hex'),secret];}
+test('payment laboratory requires admin and blocks competing manual transitions until canceled',()=>fixture(({a,g,ref,hire})=>{
+ const c=labFixture(a,g,ref,hire),l=c.paymentLab;assert.equal(l.begin(1,g(1),ref,1,true),null);assert.equal(l.begin(5,g(5),ref,0,true),null);assert.equal(l.begin(5,g(5),ref,1,false),null);
+ const x=l.begin(5,g(5),ref,1,true);assert.match(x.session,/^cs_test_/);assert.equal(l.begin(5,g(5),ref,1,true).session,x.session);assert.equal(l.get(2,g(2),ref),null);
+ assert.equal(c.settleStatement(5,g(5),ref,1,699900,'SIM-MANUAL-TEST',true),false);assert.equal(c.voidStatement(5,g(5),ref,1,true),false);
+ assert.equal(l.cancel(1,g(1),ref,true),false);assert.equal(l.cancel(5,g(5),ref,true),true);assert.equal(l.simulate(5,g(5),ref,true),null);
+ assert.equal(c.voidStatement(5,g(5),ref,1,true),true);
+}));
+test('signed lab event validates amount and mode then settles exactly once across reopened adapter',()=>fixture(({s,a,g,ref,hire})=>{
+ const c=labFixture(a,g,ref,hire),l=c.paymentLab,x=l.begin(5,g(5),ref,1,true),doc=c.get(5,g(5),ref,'admin').case.statement.document;
+ assert.equal(l.receive(5,g(5),ref,...signedLab(x.session,doc,699899)),null);
+ assert.equal(l.receive(5,g(5),ref,...signedLab(x.session,doc,699900,{live:true})),null);
+ const args=signedLab(x.session,doc,699900);
+ assert.deepEqual(l.receive(5,g(5),ref,...args),{simulation:true,status:'settled'});
+ const reopened=openPaymentLab(s.db,{eligible:(id,gen,key)=>id===5&&gen===g(5)&&key===ref});
+ assert.deepEqual(reopened.receive(5,g(5),ref,...args),{simulation:true,status:'duplicate'});
+ assert.deepEqual(reopened.receive(5,g(5),ref,...signedLab(x.session,doc,699900,{event:'evt_second'})),{simulation:true,status:'duplicate'});
+ assert.equal(reopened.receive(5,g(5),ref,...signedLab(x.session,doc,699900,{event:'evt_conflict',payment:'pi_other'})),null);
+ assert.equal(c.get(5,g(5),ref,'admin').case.statement.revision,2);assert.equal(c.summary(5,g(5),'admin').amounts.settled,699900);
+ assert.equal(s.db.prepare('SELECT count(*) AS n FROM commercial_payment_lab_events').get().n,2);
+ assert.equal(c.reconciliation(5,g(5),'admin').totalIssues,0);
+ s.remove(2,g(2));assert.equal(s.db.prepare('SELECT count(*) AS n FROM commercial_payment_lab_events').get().n,0);assert.equal(s.db.prepare('SELECT count(*) AS n FROM commercial_payment_lab').get().n,0);
+}));
+test('local synthetic payment action requires consent and reconciles only pending session',()=>fixture(({a,g,ref,hire})=>{
+ const c=labFixture(a,g,ref,hire),l=c.paymentLab;l.begin(5,g(5),ref,1,true);
+ assert.equal(l.simulate(5,g(5),ref,false),null);assert.equal(l.simulate(1,g(1),ref,true),null);
+ assert.deepEqual(l.simulate(5,g(5),ref,true),{simulation:true,status:'settled'});assert.equal(l.simulate(5,g(5),ref,true),null);assert.equal(l.cancel(5,g(5),ref,true),false);
 }));
