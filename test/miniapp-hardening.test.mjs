@@ -25,3 +25,11 @@ test('Mini App busy action preserves controls already disabled or readonly',asyn
  const sandbox={document:{querySelectorAll:s=>s==='button'?[disabled,enabled]:[readOnly,editable]},status:()=>{},$:()=>({hidden:false})};runInNewContext(app.slice(start,end)+'\nthis.action=action;',sandbox);
  await sandbox.action(async()=>{assert.equal(enabled.disabled,true);assert.equal(editable.readOnly,true);})();assert.equal(disabled.disabled,true);assert.equal(enabled.disabled,false);assert.equal(readOnly.readOnly,true);assert.equal(editable.readOnly,false);
 });
+
+test('Mini App cancels pending video reads and releases media on navigation',async()=>{
+ const start=app.indexOf('const mediaUrls=new Map()'),end=app.indexOf('const followupLabels=',start);assert.ok(start>=0&&end>start);let resolveFetch,signal,created=0,revoked=0;
+ const root={isConnected:true,querySelectorAll:()=>[],replaceChildren(){},append(){throw Error('late video rendered');}};
+ const sandbox={root,AbortController,setTimeout,clearTimeout,URL:{createObjectURL(){created++;return 'blob:test';},revokeObjectURL(){revoked++;}},fetch:(_,opts)=>{signal=opts.signal;return new Promise(r=>resolveFetch=r);}};
+ runInNewContext("let pageEpoch=0,me={accountVersion:'g'},tg={initData:'fixture'};\n"+app.slice(start,end)+"\nthis.play=playPresentation;this.clear=clearAllMedia;",sandbox);
+ const running=sandbox.play('video',root);sandbox.clear();assert.equal(signal.aborted,true);resolveFetch({ok:true,headers:{get:()=> 'video/mp4'},blob:async()=>({size:100})});await running;assert.equal(created,0);assert.equal(revoked,0);
+});
