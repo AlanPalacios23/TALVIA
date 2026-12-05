@@ -172,7 +172,7 @@ async function externalDraft(ref){clearExternalPdf();const x=await api('external
   try{
    const data=await api('external-applications/'+ref+'/questions','POST',context);answerRoot.replaceChildren(element('p',data.notice));
    if(!data.items.length){answerRoot.append(element('p','No hay preguntas profesionales reconocidas. Consulta el formulario original.'));return;}
-   for(const item of data.items){const label=element('label',item.label+(item.required?' · requerida en origen':''));const input=document.createElement('textarea');input.value=item.answer;input.rows=3;input.maxLength=2000;label.append(input);answerRoot.append(label,element('small',item.notice));}
+   for(const item of data.items){const label=element('label',item.label+(item.required?' · requerida en origen':''));const input=document.createElement('textarea');input.value=item.answer;input.rows=3;input.maxLength=2000;label.append(input);const copy=element('button','Copiar respuesta');copy.type='button';copy.className='secondary';copy.onclick=async()=>{try{await navigator.clipboard.writeText(input.value);status('Respuesta copiada.');}catch{input.focus();input.select();status('Selecciona y copia la respuesta manualmente.');}};answerRoot.append(label,copy,element('small',item.notice));}
   }catch(e){answerRoot.textContent=e.message;}
  }));questions.append(answerRoot);root.append(questions);
  const advice=element('div','');advice.className='apply-advice';
