@@ -34,6 +34,8 @@ test('HTTP integration: signed roles, commercial simulation, restart persistence
   await call('/api/admin/company-review',5,409,'POST',{ref:g(1),revision:1,status:'suspended',reason:'Prueba ficticia'},'stale');
   for(const file of ['/','/app.js','/style.css','/voice-vad.mjs','/voice-events.mjs']){const response=await fetch(running.base+file);assert.equal(response.status,200);assert.ok((await response.text()).length>0);}
   await call(detail,null,401);await call(detail,3,404);await call('/api/commercial/summary',2,403);await call('/api/voice-live',2,403);await call(lab,1,403);
+  await call('/api/role',2,409,'POST',{role:'company'},'stale');
+  await call('/api/jobs',1,409,'POST',{title:'Obsoleta'},'stale');
   const candidate=await call(detail,2,200);assert.equal(candidate.case.fee,undefined);
   await call(detail,2,409,'POST',{action:'confirm',revision:1,decision:'joined',confirm:true},'stale');
   await call(detail,2,200,'POST',{action:'confirm',revision:1,decision:'joined',confirm:true});
