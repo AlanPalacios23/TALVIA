@@ -1,3 +1,7 @@
+import {loadLocalEnv} from '../config.mjs';
+import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {groqChat,groqSettings,createCloudConsent} from '../groq-chat.mjs';
@@ -9,3 +13,11 @@ test('Groq only uses fixed HTTPS endpoint, no redirects, bounded output and no r
 test('Groq consent requires notice, is generation and role scoped, revocable and expires',()=>{let now=0;const c=createCloudConsent({clock:()=>now,ttl:100});assert.equal(c.accept(1,'g:candidate'),false);c.notice(1,'g:candidate');assert.equal(c.enabled(1,'g:candidate'),false);assert.equal(c.accept(1,'g:candidate'),true);assert.equal(c.enabled(1,'g:admin'),false);assert.equal(c.enabled(2,'g:candidate'),false);now=101;assert.equal(c.enabled(1,'g:candidate'),false);c.notice(1,'g:candidate');c.accept(1,'g:candidate');c.clear(1);assert.equal(c.enabled(1,'g:candidate'),false);});
 test('role chat uses cloud only when explicit; quota and outage fall back locally; invalid credentials fail closed',async()=>{for(const mode of ['local','groq','quota','outage','invalid']){const calls=[];const p=roleAssistant('candidate','Quiero aprender SQL',{settings:local,cloud:mode!=='local',cloudSettings:settings,fetcher:async(url)=>{calls.push(url);if(url.includes('api.groq.com')){if(mode==='quota')return new Response('',{status:429});if(mode==='outage')return new Response('',{status:503});if(mode==='invalid')return new Response('',{status:401});return new Response(JSON.stringify(reply));}return new Response(JSON.stringify({message:{content:'Consejo local.'}}));}});if(mode==='invalid'){await assert.rejects(p,/Groq rechazó/);assert.equal(calls.length,1);}else{assert.equal(await p,mode==='groq'?'Destaca tus proyectos de SQL.':'Consejo local.');assert.equal(calls.length,['quota','outage'].includes(mode)?2:1);if(mode==='local')assert.match(calls[0],/127.0.0.1/);}}});
 test('aborted and incomplete cloud replies never fall back or publish',async()=>{const c=new AbortController();c.abort();await assert.rejects(roleAssistant('candidate','Quiero aprender SQL',{settings:local,cloud:true,cloudSettings:settings,signal:c.signal,fetcher:async()=>{throw Error('aborted');}}));let calls=0;await assert.rejects(roleAssistant('candidate','Quiero aprender SQL',{settings:local,cloud:true,cloudSettings:settings,fetcher:async()=>{calls++;return new Response(JSON.stringify({choices:[{finish_reason:'length',message:{role:'assistant',content:'Incompleta'}}]}));}}),/incompleta/);assert.equal(calls,1);});
+
+test('private env loads Groq configuration, replaces stale PM2 values and removes absent credentials',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'talvia-groq-env-')),file=join(dir,'.env'),env={GROQ_API_KEY:'gsk_stale_not_real_123456',TALVIA_GROQ_ENABLED:'false'};
+ try{writeFileSync(file,'TALVIA_GROQ_ENABLED=true\nGROQ_API_KEY='+settings.key+'\n',{mode:0o600});loadLocalEnv(file,env);assert.deepEqual(groqSettings(env),settings);
+ writeFileSync(file,'AI_ENABLED=true\n',{mode:0o600});loadLocalEnv(file,env);assert.equal(env.GROQ_API_KEY,undefined);assert.equal(groqSettings(env).enabled,false);
+ writeFileSync(file,'TALVIA_GROQ_ENABLED=yes\n',{mode:0o600});assert.throws(()=>loadLocalEnv(file,env),/TALVIA_GROQ_ENABLED inválido/);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
