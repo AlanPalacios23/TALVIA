@@ -27,14 +27,25 @@ export function repeatsAnswer(answer,recent){
  const grams=triples(a);
  return recent.some(t=>{const b=normalizedWords(t.answer);if(b.length<8)return false;const old=triples(b);let shared=0;for(const g of grams)if(old.has(g))shared++;return shared/Math.min(grams.size,old.size)>=0.75&&Math.min(a.length,b.length)/Math.max(a.length,b.length)>=0.65;});
 }
-export async function roleAssistant(role,text,{settings=aiSettings(),fetcher=fetch,signal,recent=[],cloud=false,cloudSettings}={}){
+export async function roleAssistant(role,text,{settings=aiSettings(),fetcher=fetch,signal,recent=[],cloud=false,cloudSettings,cloudOnly=false}={}){
  if(!settings.enabled||!conversationalRole(role)||!canInterpret(text))throw Error('Consulta no disponible');
  const history=isGreeting(text)?[]:contextPayload(recent,[],4).recent;
  if(cloud){
-  try{const answer=safeCoaching(await groqChat(conversationMessages(role,text,history),{settings:cloudSettings??groqSettings(),fetcher,signal}));
-   if(!answer||answer.length>650||/^[{\[]/.test(answer)||repeatsAnswer(answer,history))throw Error('Orientación contextual inválida');
-   return answer;
-  }catch(e){if(!(e instanceof GroqUnavailable))throw e;signal?.throwIfAborted();}
+  try{
+   let reason='Orientación contextual inválida';
+   for(let attempt=0;attempt<2;attempt++){
+    signal?.throwIfAborted();
+    const messages=conversationMessages(role,text,history,attempt>0);
+    messages[0].content+=' Responde en texto natural, máximo 450 caracteres y dos o tres frases. No incluyas contactos, enlaces, identificadores, comandos ni datos sensibles.'+(attempt?' Reformula desde cero con menos de 300 caracteres; evita repetir y cumple todas las restricciones.':'');
+    const raw=await groqChat(messages,{settings:cloudSettings??groqSettings(),fetcher,signal});
+    const answer=safeCoaching(raw);
+    if(raw.trim().length>650){reason='Respuesta Groq demasiado larga';continue;}
+    if(!answer||/^[{\[]/.test(answer)){reason='Respuesta Groq bloqueada por filtro';continue;}
+    if(repeatsAnswer(answer,history)){reason='Respuesta repetida';continue;}
+    return answer;
+   }
+   throw Error(reason);
+  }catch(e){if(cloudOnly||!(e instanceof GroqUnavailable))throw e;signal?.throwIfAborted();}
  }
  const deadline=signal?AbortSignal.any([signal,AbortSignal.timeout(CPU_INFERENCE.timeoutMs)]):AbortSignal.timeout(CPU_INFERENCE.timeoutMs);
  for(let attempt=0;attempt<2;attempt++){
