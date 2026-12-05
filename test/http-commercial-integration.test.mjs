@@ -63,3 +63,16 @@ test('HTTP MFA protects admin diagnostics and commercial routes, with restart an
  await stop(child);child=null;running=await start(dir,{HOME:dir,ADMIN_MFA_REQUIRED:'true'});child=running.proc;await call('/api/admin',403);await call('/api/admin/mfa',403,'POST',{code});
  }finally{try{await stop(child);}finally{rmSync(dir,{recursive:true,force:true});}}
 });
+
+test('HTTP bounded concurrency: parallel health and authenticated reads, rate-limit isolation and recovery', {timeout:30000},async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'talvia-http-concurrency-'));let child;
+ try{const store=openStore(dir);try{for(const id of [1,2])store.consent(id,'0.1');}finally{store.db.close();}
+ const running=await start(dir);child=running.proc;
+ const request=async(path,id)=>{const start=performance.now();const res=await fetch(running.base+path,{headers:id?{'x-telegram-init-data':signed(id)}:{},signal:AbortSignal.timeout(5000)});const data=await res.json();return {code:res.status,data,ms:performance.now()-start,retry:res.headers.get('retry-after')};};
+ const samples=[];for(let i=0;i<3;i++){const results=await Promise.all(Array.from({length:24},()=>request('/health')));assert.ok(results.every(r=>r.code===200&&r.data.ok===true));samples.push(...results.map(r=>r.ms));}
+ const reads=[];for(let i=0;i<4;i++)reads.push(...await Promise.all(Array.from({length:16},()=>request('/api/me',1))));
+ assert.equal(reads.filter(x=>x.code===200).length,60);assert.equal(reads.filter(x=>x.code===429&&Number(x.retry)>0).length,4);
+ assert.equal((await request('/api/me',2)).code,200);assert.equal((await request('/ready')).code,200);
+ samples.sort((a,b)=>a-b);console.log('HTTP fixture: '+samples.length+' health requests, client P95 '+Math.round(samples[Math.ceil(samples.length*.95)-1])+' ms; 64 authenticated reads, 4 correctly limited. Not a production benchmark.');
+ }finally{try{await stop(child);}finally{rmSync(dir,{recursive:true,force:true});}}
+});
