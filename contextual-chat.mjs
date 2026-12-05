@@ -15,7 +15,7 @@ export function safeCoaching(value){if(typeof value!=='string')return '';const t
 export function createContextMemory({clock=Date.now,ttl=600000,capacity=100}={}){
  const rows=new Map();
  function prune(){const now=clock();for(const [id,r] of rows)if(r.expires<=now)rows.delete(id);}
- function row(id,g){prune();const r=rows.get(String(id));if(r?.generation!==g){rows.delete(String(id));return null;}return r;}
+ function row(id,g){prune();const r=rows.get(String(id));return r?.generation===g?r:null;}
  return {get(id,g){return row(id,g)?.turns.map(x=>({...x}))||[];},notified(id,g){return !!row(id,g);},notice(id,g){if(row(id,g))return;while(rows.size>=capacity)rows.delete(rows.keys().next().value);rows.set(String(id),{generation:g,expires:clock()+ttl,turns:[]});},remember(id,g,query,answer){const r=row(id,g);if(!r||!canInterpret(query))return false;const safe=safeCoaching(answer);if(!safe)return false;r.turns=[...r.turns,{query:query.trim(),answer:safe}].slice(-2);r.expires=clock()+ttl;return true;},clear(id){rows.delete(String(id));},prune};
 }
 export function contextPayload(turns,missing){return {recent:(Array.isArray(turns)?turns:[]).slice(-2).flatMap(t=>canInterpret(t?.query)&&safeCoaching(t?.answer)?[{query:t.query.trim(),answer:safeCoaching(t.answer)}]:[]),missing:(Array.isArray(missing)?missing:[]).filter(k=>Object.hasOwn(memoryFields,k)).slice(0,7)};}
