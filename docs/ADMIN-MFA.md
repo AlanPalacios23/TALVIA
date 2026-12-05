@@ -1,0 +1,16 @@
+# Segundo factor administrativo — piloto TALVIA IA
+
+Configuración opcional, desactivada por defecto (ADMIN_MFA_REQUIRED=false). No activar durante una actualización sin preparar todas las cuentas administrativas y probar el acceso. No hay cambio automático en Kali.
+
+## Alta local
+Como usuario del servicio, en una terminal local privada, desde la raíz del repositorio actualizado, ejecutar `node scripts/admin-mfa-init.mjs ID_ADMIN` para cada administrador de ADMIN_IDS. La herramienta exige terminal interactiva, no sobrescribe claves y guarda 20 bytes aleatorios en ~/.config/talvia/mfa/ID_ADMIN.key, directorio 0700, archivo 0600. Introducir la clave Base32 mostrada una sola vez en una aplicación autenticadora (TOTP SHA1, 6 dígitos, 30 segundos). Nunca copiarla al chat, GitHub, .env ni logs. Custodiar una copia de recuperación cifrada fuera del servidor; los respaldos SQLite no contienen las claves. Comprobar sincronización de reloj y proteger el acceso al host.
+
+Tras aprovisionar todas las cuentas, establecer ADMIN_MFA_REQUIRED=true en el .env privado y reiniciar exclusivamente los dos procesos TALVIA mediante el PM2 dedicado. Preflight/upgrade-check verifican la existencia y permisos de las claves. Comprobar entrada y bloqueo desde la Mini App con datos ficticios. Mantener el piloto cerrado.
+
+## Controles
+Telegram firmado más código TOTP independiente; ventana de 30 segundos y tolerancia de un paso anterior/posterior (RFC 6238). Cinco intentos fallidos por ventana de cinco minutos y último contador aceptado persistentes en SQLite por administrador, incluso tras reinicio o recreación de cuenta. Sesión aleatoria de cinco minutos, única por administrador, token almacenado solo en memoria del navegador, hash en memoria del servidor, vinculado a generación, initData y huella de clave. No se almacenan OTP ni secretos en SQLite. Un reinicio invalida sesiones HTTP. Bloqueo manual elimina sesión y permiso documental. Al salir de la página se limpia token local; sesión remota vence por tiempo. No se considera resistente al phishing.
+
+Cuando está activo, los endpoints administrativos y comerciales accesibles como administrador exigen el segundo factor, al igual que la eliminación de la cuenta administrativa consentida. El bot no entrega resúmenes administrativos globales: remite a Mini App. Para obtener un PDF ficticio, autorizar una vez su referencia y revisión en la Mini App y enviar /revisar_documento al bot antes de un minuto; permiso consumido una vez, limitado por sesión y clave. La navegación al chat conserva este permiso durante su ventana. No autoriza otros archivos ni acredita autenticidad.
+
+## Límites y recuperación
+No es una certificación de seguridad ni MFA habilitado en el host actual. Probar Telegram real, dispositivos, revocación y flujo de documentos; revisar riesgos de XSS, phishing, recuperación y rotación. El estado de intentos/replay por ID se conserva aunque se borre la cuenta para impedir reiniciar intentos; los permisos documentales sí se retiran. La copia/rotación de claves debe manejarse por el operador local con un procedimiento de recuperación auditado; no existe recuperación remota ni códigos de respaldo implementados. No habilitar modo producción hasta definir recuperación y comprobarlo en el servidor real. Referencia: https://www.rfc-editor.org/rfc/rfc6238.
