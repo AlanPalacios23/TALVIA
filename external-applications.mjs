@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {isPilot,PRIVACY_VERSION} from './core.mjs';
 import {roleFor} from './roles.mjs';
 import {applicationFit,prioritizeSkills} from './application-fit.mjs';
+import {atsJobIdentity} from './ats-connect.mjs';
 
 const statuses=new Set(['prepared','sent_declared','interview_declared','closed']);
 export function openExternalApplications(store,{clock=Date.now}={}){
@@ -9,6 +10,10 @@ export function openExternalApplications(store,{clock=Date.now}={}){
  db.exec("CREATE TABLE IF NOT EXISTS external_applications(ref TEXT PRIMARY KEY,owner TEXT NOT NULL,generation TEXT NOT NULL,job_id TEXT NOT NULL,job_json TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN('prepared','sent_declared','interview_declared','closed')),revision TEXT NOT NULL,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL,UNIQUE(owner,generation,job_id)); CREATE TRIGGER IF NOT EXISTS talvia_delete_external_applications AFTER DELETE ON users BEGIN DELETE FROM external_applications WHERE owner=OLD.id; END;");
  function account(id,g){const u=store.get(id);return u&&u.generation===g&&u.consent===PRIVACY_VERSION&&isPilot(id)&&roleFor(id,u)==='candidate'?u:null;}
  function cleanJob(job){
+  if(['Greenhouse','Lever'].includes(job?.provider)){
+   const identity=atsJobIdentity(job);if(!identity||job.id!==identity.id||job.url!==identity.url||typeof job.title!=='string'||!job.title.trim()||job.title.length>180)return null;
+   return {...identity,title:job.title,company:String(job.company||'').slice(0,140),location:String(job.location||'').slice(0,140),snippet:String(job.snippet||'').slice(0,600)};
+  }
   if(job?.provider!=='Jooble'||typeof job.id!=='string'||typeof job.title!=='string'||!job.title.trim()||job.title.length>180)return null;
   let url;try{url=new URL(job.url);}catch{return null;}
   if(url.origin!=='https://mx.jooble.org'||url.username||url.password||!/^\/(?:jdp|rjdp)\/-?\d+\/?$/.test(url.pathname)||job.id!==url.pathname)return null;
