@@ -1,3 +1,4 @@
+import {openCloudConsent} from './cloud-consent.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {mkdirSync,chmodSync} from 'node:fs';
 import {join} from 'node:path';
@@ -27,7 +28,8 @@ export function openStore(dir=process.env.DATA_DIR||'./data'){
  db.function('talvia_company_allowed',{deterministic:false},id=>Number(isPilot(id)&&roleFor(id,{role:'company'})==='company'));
  const writes=Object.fromEntries(['profile','company','cv'].map(k=>[k,db.prepare('UPDATE users SET '+k+'=?, '+k+'_revision='+k+'_revision+1,updated=CURRENT_TIMESTAMP WHERE id=? AND consent=? AND role=? AND (? IS NULL OR generation=?) AND (? IS NULL OR '+k+'_revision=?)')]));
  const write=(k,id,p,expected={})=>Number(writes[k].run(p===null?null:JSON.stringify(p),String(id),PRIVACY_VERSION,k==='company'?'company':'candidate',expected.generation??null,expected.generation??null,expected.revision??null,expected.revision??null).changes)===1;
- return {db,get(id){const r=db.prepare('SELECT * FROM users WHERE id=?').get(String(id));return r?{id:r.id,consent:r.consent,role:r.role,generation:r.generation,revisions:{profile:r.profile_revision,company:r.company_revision,cv:r.cv_revision},profile:JSON.parse(r.profile),company:r.company?JSON.parse(r.company):null,cv:r.cv?JSON.parse(r.cv):null}:null;},
+ const cloudConsent=openCloudConsent(db);
+ return {db,cloudConsent,get(id){const r=db.prepare('SELECT * FROM users WHERE id=?').get(String(id));return r?{id:r.id,consent:r.consent,role:r.role,generation:r.generation,revisions:{profile:r.profile_revision,company:r.company_revision,cv:r.cv_revision},profile:JSON.parse(r.profile),company:r.company?JSON.parse(r.company):null,cv:r.cv?JSON.parse(r.cv):null}:null;},
  consent(id,v){db.prepare('INSERT INTO users(id,consent,generation) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET consent=excluded.consent,updated=CURRENT_TIMESTAMP').run(String(id),v,randomUUID());},
  selectRole(id,role,generation=null){if(!selectableRoles.includes(role))return false;return Number(db.prepare('UPDATE users SET role=?,updated=CURRENT_TIMESTAMP WHERE id=? AND consent=? AND (role IS NULL OR role=?) AND (? IS NULL OR generation=?)').run(role,String(id),PRIVACY_VERSION,role,generation,generation).changes)===1;},
  profile(id,p,e){return write('profile',id,p,e);},company(id,p,e){return write('company',id,p,e);},cv(id,p,e){return write('cv',id,p,e);},removeCv(id,e){return write('cv',id,null,e);},
