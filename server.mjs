@@ -12,6 +12,7 @@ import {verifyInitData,isAdmin,isPilot,registrationOpen,cleanProfile,cleanCompan
 import {CLOUD_NOTICE_VERSION,cloudPrivacyText} from './cloud-consent.mjs';
 import {openStore} from './store.mjs';
 import {joobleAvailable,openExternalSearch,cleanExternalQuery} from './external-jobs.mjs';
+import {openExternalApplications} from './external-applications.mjs';
 import {createLimiter} from './limits.mjs';
 import {metrics,botHealth,resourceMonitor} from './observability.mjs';
 import {roleFor,viewsFor,selectableRoles,helpTopicsFor} from './roles.mjs';
@@ -24,7 +25,7 @@ const token=process.env.BOT_TOKEN;if(!token)throw Error('Falta BOT_TOKEN');
 const store=openStore(),jobs=openJobs(store.db),agent=openAgent(store.db,jobs),presentation=openPresentation(store.db),notifications=openNotifications(store.db),take=createLimiter(),stats=metrics();const newRegistrationQuota=createLimiter({limit:30,windowMs:60000,maxKeys:1});
 const files=new Map([['/',['index.html','text/html']],['/app.js',['app.js','text/javascript']],['/voice-vad.mjs',['voice-vad.mjs','text/javascript']],['/voice-events.mjs',['voice-events.mjs','text/javascript']],['/style.css',['style.css','text/css']]]);
 const assets=new Map();for(const [route,[name,type]] of files){const content=await readFile(new URL('./public/'+name,import.meta.url));if(content.length===0||content.length>1024*1024)throw Error('Recurso estático inválido');assets.set(route,{content,type});}
-const searchExternal=openExternalSearch(store.db);
+const searchExternal=openExternalSearch(store.db),externalApply=openExternalApplications(store);
 const mfa=openAdminMfa(store.db,{eligible:(id,g)=>{const u=store.get(id);return !!(u&&u.generation===g&&u.consent===PRIVACY_VERSION&&isPilot(id)&&roleFor(id,u)==='admin');}});
 const resources=resourceMonitor(process.env.DATA_DIR||'./data');
 const MAX_BODY=24000;let videoDownloads=0,audioReads=0,jsonReads=0;
@@ -79,7 +80,18 @@ const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAl
  if(!consented)return reply(res,403,{error:'Acepta el aviso de privacidad primero'});
  if(!['GET','HEAD'].includes(req.method)&&req.headers['x-talvia-account']!==current.generation)return reply(res,409,{error:'Actualiza tu cuenta'});
  if(req.method==='PUT'&&path==='/api/ai-consent'){if(!['candidate','company','admin'].includes(role))return reply(res,403,{error:'Selecciona tu espacio primero'});const p=await body(req);if(typeof p.enabled!=='boolean'||p.version!==CLOUD_NOTICE_VERSION||p.enabled&&process.env.TALVIA_GROQ_ENABLED!=='true')return reply(res,400,{error:'Preferencia o aviso no disponible. Actualiza la Mini App.'});if(!store.cloudConsent.set(id,current.generation+':'+role,p.enabled,p.version))return reply(res,409,{error:'Cuenta modificada'});return reply(res,200,{ok:true,enabled:p.enabled});}
- if(req.method==='POST'&&path==='/api/external-jobs/search'){if(role!=='candidate'||!joobleAvailable())return reply(res,403,{error:'Búsqueda externa no disponible'});const p=await body(req);if(p.confirm!==true)return reply(res,400,{error:'Confirma que solo compartirás el puesto y la ciudad con Jooble.'});let query;try{query=cleanExternalQuery(p);}catch(e){return reply(res,400,{error:e.message});}try{const found=await searchExternal(query);const fresh=store.get(id);if(!fresh||fresh.generation!==current.generation||fresh.consent!==PRIVACY_VERSION||roleFor(id,fresh)!=='candidate'||!isPilot(id))return reply(res,403,{error:'Cuenta modificada'});return reply(res,200,found);}catch(e){return reply(res,503,{error:e.message});}}
+ if(req.method==='POST'&&path==='/api/external-jobs/search'){if(role!=='candidate'||!joobleAvailable())return reply(res,403,{error:'Búsqueda externa no disponible'});const p=await body(req);if(p.confirm!==true)return reply(res,400,{error:'Confirma que solo compartirás el puesto y la ciudad con Jooble.'});let query;try{query=cleanExternalQuery(p);}catch(e){return reply(res,400,{error:e.message});}try{const found=await searchExternal(query);const fresh=store.get(id);if(!fresh||fresh.generation!==current.generation||fresh.consent!==PRIVACY_VERSION||roleFor(id,fresh)!=='candidate'||!isPilot(id))return reply(res,403,{error:'Cuenta modificada'});return reply(res,200,{...found,items:externalApply.remember(id,current.generation,found.items)});}catch(e){return reply(res,503,{error:e.message});}}
+ if(path==='/api/external-applications'||path.startsWith('/api/external-applications/')){
+  if(role!=='candidate')return reply(res,403,{error:'Función exclusiva de candidatos'});
+  const g=current.generation;
+  if(path==='/api/external-applications'){
+   if(req.method==='GET')return reply(res,200,{items:externalApply.list(id,g)});
+   if(req.method==='POST'){if(!joobleAvailable())return reply(res,403,{error:'Búsqueda externa no disponible'});const p=await body(req);const v=externalApply.prepare(id,g,p.offerToken,p.confirm);return v?reply(res,200,v):reply(res,409,{error:'Completa y guarda nombre y puesto, o actualiza la búsqueda. Límite de 100 candidaturas.'});}
+  }
+  const m=path.match(/^\/api\/external-applications\/([a-f0-9-]{36})$/);
+  if(m){if(req.method==='GET'){const v=externalApply.draft(id,g,m[1]);return v?reply(res,200,v):reply(res,404,{error:'Candidatura o perfil no disponible'});}if(req.method==='PUT'){const p=await body(req);const v=externalApply.change(id,g,m[1],p.revision,p.status,p.confirm);return v?reply(res,200,v):reply(res,409,{error:'Estado no válido o candidatura modificada'});}if(req.method==='DELETE'){const p=await body(req);return externalApply.remove(id,g,m[1],p.revision)?reply(res,200,{ok:true}):reply(res,409,{error:'Candidatura modificada'});}}
+  return reply(res,405,{error:'Método no permitido'});
+ }
  if(req.method==='POST'&&path==='/api/role'){if(admin)return reply(res,403,{error:'Rol administrativo asignado por el servidor'});const p=await body(req);if(!selectableRoles.includes(p.role))return reply(res,400,{error:'Rol no permitido'});if(!store.selectRole(id,p.role,current.generation))return reply(res,409,{error:'Tu tipo de cuenta ya está definido'});if(p.chatNoticeAccepted===true)agent.chatConsent.initialize(id,current.generation);return reply(res,200,{ok:true,role:p.role});}
  if(req.method==='PUT'&&path==='/api/profile'){if(role!=='candidate')return reply(res,403,{error:'Función exclusiva de candidatos'});const e=expected(req,current,'profile');if(!store.profile(id,cleanProfile(await body(req)),e))return reply(res,409,{error:'El perfil cambió. Vuelve a abrir la aplicación.'});return reply(res,200,{ok:true});}
  if(req.method==='PUT'&&path==='/api/company'){if(role!=='company')return reply(res,403,{error:'Función exclusiva de empresas'});const e=expected(req,current,'company');if(!store.company(id,{...cleanCompany(await body(req)),status:'pending'},e))return reply(res,409,{error:'El perfil cambió. Vuelve a abrir la aplicación.'});return reply(res,200,{ok:true});}
