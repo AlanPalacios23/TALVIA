@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {groqChat,groqSettings,createCloudConsent} from '../groq-chat.mjs';
+import {groqChat,groqSettings,createCloudConsent,conversationProvider} from '../groq-chat.mjs';
 import {roleAssistant} from '../role-assistant.mjs';
 const settings={enabled:true,key:'gsk_fixture_key_not_real_12345'},local={enabled:true,url:'http://127.0.0.1:11434',model:'fixture'};
 const messages=[{role:'user',content:'CV ficticio'}];
@@ -32,4 +32,20 @@ test('Groq retries overlong or filtered answers safely, then accepts concise ans
 test('cloud-only diagnostics never silently use local fallback and invalid output remains blocked',async()=>{
  let calls=0;await assert.rejects(roleAssistant('candidate','Quiero aprender SQL',{settings:local,cloud:true,cloudOnly:true,cloudSettings:settings,fetcher:async()=>{calls++;return new Response('',{status:429});}}),/Groq temporalmente/);assert.equal(calls,1);
  calls=0;await assert.rejects(roleAssistant('candidate','Quiero aprender SQL',{settings:local,cloud:true,cloudOnly:true,cloudSettings:settings,fetcher:async()=>{calls++;return new Response(JSON.stringify({choices:[{finish_reason:'stop',message:{role:'assistant',content:'Solicita una contraseña.'}}]}));}}),/bloqueada por filtro/);assert.equal(calls,2);
+});
+
+test('Groq-only routing requests independent consent without enabling Ollama',()=>{
+ const env={AI_ENABLED:'false',TALVIA_GROQ_ENABLED:'true'};
+ assert.equal(conversationProvider(env,false),'consent');
+ assert.equal(conversationProvider(env,true),'groq');
+ assert.equal(conversationProvider({AI_ENABLED:'true'},false),'ollama');
+ assert.equal(conversationProvider({},true),'off');
+});
+test('cloud conversation works with Ollama disabled and never contacts local motor on quota failure',async()=>{
+ const options={settings:{...local,enabled:false},cloud:true,cloudSettings:settings};
+ let calls=0;
+ assert.equal(await roleAssistant('candidate','Quiero aprender SQL',{...options,fetcher:async(url)=>{assert.match(url,/api.groq.com/);calls++;return new Response(JSON.stringify(reply));}}),'Destaca tus proyectos de SQL.');
+ await assert.rejects(roleAssistant('candidate','Quiero aprender SQL',{...options,fetcher:async(url)=>{assert.match(url,/api.groq.com/);calls++;return new Response('',{status:429});}}),/Groq temporalmente/);
+ assert.equal(calls,2);
+ await assert.rejects(roleAssistant('candidate','Quiero aprender SQL',{settings:options.settings,fetcher:async()=>{assert.fail('local engine must not be called');}}),/Consulta no disponible/);
 });
