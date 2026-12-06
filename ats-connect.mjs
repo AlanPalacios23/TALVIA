@@ -38,20 +38,26 @@ export function filterAts(items,q){
  return items.filter(j=>words.every(w=>normalize(j.title+' '+j.snippet).includes(w))&&normalize(j.location).includes(location)).slice(0,15);
 }
 export function openAtsSearch({env=process.env,fetcher=fetch,clock=Date.now}={}){
- const cache=new Map(),active=new Set();
+ const cache=new Map(),active=new Map();
  return async function search(q,provider,board){
   if(!atsSources(env).some(s=>s.provider===provider&&s.board===board))throw Error('Fuente no configurada');
   const data=cleanExternalQuery(q),key=provider+':'+board,now=clock(),hit=cache.get(key);
   let items;
   if(hit&&hit.until>now)items=hit.items;
   else{
-   if(active.size>=2||active.has(key))throw Error('Fuente ocupada');
-   active.add(key);try{
-    const url=provider==='Greenhouse'?'https://boards-api.greenhouse.io/v1/boards/'+board+'/jobs?content=true':'https://api.lever.co/v0/postings/'+board+'?mode=json&limit=100';
-    items=normalizeAts(provider,board,await boundedGet(url,fetcher,AbortSignal.timeout(7000)));
-    if(cache.size>=20&&!cache.has(key))cache.delete(cache.keys().next().value);
-    cache.set(key,{items,until:now+300000});
-   }finally{active.delete(key);}
+   let work=active.get(key);
+   if(!work){
+    if(active.size>=2)throw Error('Fuente ocupada');
+    work=(async()=>{
+     const url=provider==='Greenhouse'?'https://boards-api.greenhouse.io/v1/boards/'+board+'/jobs?content=true':'https://api.lever.co/v0/postings/'+board+'?mode=json&limit=100';
+     const raw=await boundedGet(url,fetcher,AbortSignal.timeout(7000));
+     if(!Array.isArray(provider==='Greenhouse'?raw?.jobs:raw))throw Error('Respuesta inválida de la fuente');
+     const result=normalizeAts(provider,board,raw);
+     if(cache.size>=20&&!cache.has(key))cache.delete(cache.keys().next().value);
+     cache.set(key,{items:result,until:clock()+300000});return result;
+    })();active.set(key,work);
+   }
+   try{items=await work;}finally{if(active.get(key)===work)active.delete(key);}
   }
   const found=filterAts(items,data);return {items:found,total:null};
  };
