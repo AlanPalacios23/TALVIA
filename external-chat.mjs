@@ -35,10 +35,11 @@ export function openExternalChat(connect,agent,{clock=Date.now}={}){
     if(!connect.account(id,g))return true;
     const rows=found.items.slice(0,5);save(id,g,{kind:'results',tokens:rows.map(r=>r.offerToken)});
     if(!rows.length){await send(id,'No encontré ofertas en esta consulta. Prueba otra ubicación o puesto, o cambia la fuente en la Mini App.');return true;}
-    const result=rows.map((j,i)=>[(i+1)+'. '+j.title,[j.company,j.location,j.provider].filter(Boolean).join(' · '),j.salary||'Salario no publicado',j.fit?.matched?.length?'Coincidencias: '+j.fit.matched.join(', '):'',...(j.preferenceNotes||[]),j.url].filter(Boolean).join('\n')).join('\n\n');
-    await send(id,result.slice(0,3500)+'\n\nEscribe «preparar externa 1» para crear un borrador privado, sin enviarlo.');return true;
+    const blocks=rows.map((j,i)=>[(i+1)+'. '+j.title,[j.company,j.location,j.provider].filter(Boolean).join(' · '),j.salary||'Salario no publicado',j.fit?.matched?.length?'Coincidencias: '+j.fit.matched.join(', '):'',...(j.preferenceNotes||[]),j.url].filter(Boolean).join('\n'));
+    let page='';for(const block of blocks){if(page&&page.length+block.length+2>3400){await send(id,page);page='';}page+=(page?'\n\n':'')+block;}if(page)await send(id,page+'\n\nEscribe «preparar externa 1» para crear un borrador privado, sin enviarlo.');return true;
    }catch{await send(id,'La fuente externa no está disponible o alcanzó su límite. Intenta de nuevo más tarde.');return true;}
   }
+  clear(id);
   const sources=connect.sources();if(!sources.length){await send(id,'Las fuentes externas aún no están habilitadas.');return true;}
   const prefs=agent.preferences(id,g)||{};
   const keywords=cmd.type==='search'?cmd.keywords:String(prefs.terms||'').split(',')[0].trim();
