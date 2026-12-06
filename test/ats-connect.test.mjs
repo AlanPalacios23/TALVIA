@@ -50,3 +50,7 @@ test('ATS cached board results remain isolated between consumers',async()=>{
  const q={keywords:'SQL',location:'México'};const a=await search(q,'Greenhouse','example');a.items[0].title='Alterada';a.items.length=0;
  const b=await search(q,'Greenhouse','example');assert.equal(b.items[0].title,'SQL Developer');assert.equal(calls,1);
 });
+test('ATS searches distinguish Java and JavaScript, SQL and NoSQL, and literal C++',()=>{
+ const items=[{title:'JavaScript y NoSQL',snippet:'',location:'México'},{title:'Java y SQL',snippet:'C++',location:'México'}];
+ for(const keywords of ['Java','SQL','C++'])assert.deepEqual(filterAts(items,{keywords,location:'Mexico'}),[items[1]]);
+});

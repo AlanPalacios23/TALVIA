@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
-import {openInferenceGate} from '../inference-gate.mjs';
+import {openInferenceGate,createInferenceSlot} from '../inference-gate.mjs';
 import {createSilenceDetector,rmsLevel} from '../public/voice-vad.mjs';
 test('inference lock excludes another connection and an independent Node process',()=>{
  const dir=mkdtempSync(join(tmpdir(),'talvia-gate-'));const a=openInferenceGate(dir),b=openInferenceGate(dir);
@@ -24,4 +24,9 @@ test('energy detector ends after sustained sound and subsequent silence, not a c
  assert.equal(d.sample(0,5000),false);
  for(let t=5050;t<6500;t+=50)assert.equal(d.sample(0,t),false);
  assert.equal(d.sample(0,6500),true);
+});
+
+test('cloud-only bot slot is independent of an occupied local engine without allowing concurrent bot tasks',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'talvia-cloud-gate-'));const a=openInferenceGate(dir),b=openInferenceGate(dir);
+ try{const release=a.acquire(),slot=createInferenceSlot(b);assert.equal(slot.begin(),false);assert.equal(slot.busy,false);assert.equal(slot.begin({local:false}),true);assert.equal(slot.busy,true);assert.equal(slot.begin({local:false}),false);slot.end();assert.equal(slot.busy,false);assert.equal(slot.begin(),false);release();assert.equal(slot.begin(),true);slot.end();}finally{a.close();b.close();rmSync(dir,{recursive:true,force:true});}
 });

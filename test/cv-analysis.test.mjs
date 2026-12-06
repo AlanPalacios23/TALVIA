@@ -39,3 +39,6 @@ test('local CV supports CR-only documents, explicit dash labels and common bilin
 test('CV preserves original punctuation within extracted professional evidence',()=>{
  assert.deepEqual(suggestCvLocally('Experiencia — 2022 – 2025: Desarrollo de API\nEducación: Ingeniería — Especialidad: Software'),{experience:'2022 – 2025: Desarrollo de API',education:'Ingeniería — Especialidad: Software'});
 });
+test('explicit project sections retain candidate evidence without representing it as employment',()=>{
+ assert.deepEqual(suggestCvLocally('Experiencia laboral: Técnico ficticio\nProyectos personales\nAPI de inventario\nCorreo: tercero@example.com\nHabilidades: SQL'),{experience:'Técnico ficticio\nProyecto declarado: API de inventario',skills:'SQL'});
+});

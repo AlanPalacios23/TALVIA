@@ -14,6 +14,7 @@ const headings=[
  ['city',/^(?:ubicacion|ciudad(?: y estado)?|localidad|location|city)$/],
  ['headline',/^(?:puesto(?: o especialidad| deseado| actual)?|especialidad|cargo|titulo profesional|profesion|job title|professional title|position)$/],
  ['education',/^(?:educacion|formacion(?: academica)?|estudios(?: y certificaciones)?|escolaridad|education|academic background|academic qualifications|formacion profesional)$/],
+ ['projects',/^(?:proyectos(?: personales| profesionales| academicos)?|projects|personal projects|academic projects)$/],
  ['experience',/^(?:experiencia(?: profesional| laboral)?|historial laboral|work experience|professional experience|employment history|professional background|experiencia de trabajo|experience)$/],
  ['skills',/^(?:habilidades(?: tecnicas)?|competencias(?: tecnicas)?|tecnologias|conocimientos(?: tecnicos)?|skills|technical skills|technologies|herramientas(?: tecnicas)?|technical competencies)$/],
  ['salary',/^(?:expectativa salarial|pretension salarial|salario (?:esperado|deseado)|salary expectation|expected salary)$/],
@@ -33,7 +34,7 @@ const referenceRole=/^(?:supervisor(?:a)?(?: directo| directa)?|jefe(?:a)? (?:di
 export function suggestCvLocally(text){
  if(typeof text!=='string'||!text.trim()||text.length>18000)throw Error('Texto CV inválido');
  const fields=Object.fromEntries(Object.keys(CV_PROFILE_LIMITS).map(k=>[k,[]]));
- let field='',referenceBlock=false;
+ let field='',referenceBlock=false,projects=false;
  const lines=text.replace(/\r\n?/g,'\n').split(/[\n\f]/).map(s=>s.trim().replace(/[\u0000-\u0008\u000b\u000e-\u001f\u007f]/g,'')).filter(Boolean);
  // Our own PDF generator has a known header with name and title in that order.
  // Accept only its simple two-line header when the third line is a known section.
@@ -45,7 +46,7 @@ export function suggestCvLocally(text){
   if(match){
    // A reference's phone/email is not the candidate's contact.
    if(match[0]==='contact'&&(referenceBlock||(['experience','education','certifications'].includes(field)&&!/^(?:contacto(?: profesional)?|contact(?: information)?)$/.test(norm))))continue;
-   field=match[0];referenceBlock=field==='references';value=separator?unbulleted.slice(separator.index+separator[0].length).trim():'';if(!value)continue;
+   projects=match[0]==='projects';field=projects?'experience':match[0];referenceBlock=field==='references';value=separator?unbulleted.slice(separator.index+separator[0].length).trim():'';if(!value)continue;
   }
   if(!field||sensitive.test(value))continue;
   if(!match&&['contact','references'].includes(field))value=unbulleted;
@@ -56,6 +57,7 @@ export function suggestCvLocally(text){
   }else if(contactLike.test(value))continue;
   // Scalar fields take only the first explicit line, not an unrelated paragraph.
   if(['name','city','headline','salary','modality','availability'].includes(field)&&fields[field].length)continue;
+  if(projects)value='Proyecto declarado: '+value;
   if(!fields[field].includes(value))fields[field].push(value);
  }
  const out={};for(const [k,limit] of Object.entries(CV_PROFILE_LIMITS)){const v=fields[k].join('\n').trim();if(v)out[k]=v.slice(0,limit);}

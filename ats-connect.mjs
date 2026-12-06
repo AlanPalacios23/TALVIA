@@ -33,9 +33,10 @@ async function boundedGet(url,fetcher,signal){
  try{while(true){signal.throwIfAborted();const {done,value}=await reader.read();signal.throwIfAborted();if(done)break;size+=value.byteLength;if(size>2*1024*1024)throw Error('Respuesta excede límite');chunks.push(Buffer.from(value));}return JSON.parse(Buffer.concat(chunks).toString('utf8'));}finally{signal.removeEventListener('abort',stop);stop();}
 }
 function normalize(v){return String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();}
+function containsWord(text,word){const escaped=word.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&');return new RegExp('(?:^|[^\\p{L}\\p{N}_])'+escaped+'(?:$|[^\\p{L}\\p{N}_])','u').test(normalize(text));}
 export function filterAts(items,q){
  const words=normalize(q.keywords).split(/\s+/).filter(Boolean),location=normalize(q.location);
- return items.filter(j=>words.every(w=>normalize(j.title+' '+j.snippet).includes(w))&&normalize(j.location).includes(location)).slice(0,15);
+ return items.filter(j=>words.every(w=>containsWord(j.title+' '+j.snippet,w))&&normalize(j.location).includes(location)).slice(0,15);
 }
 export function openAtsSearch({env=process.env,fetcher=fetch,clock=Date.now}={}){
  const cache=new Map(),active=new Map();
