@@ -1,6 +1,6 @@
 {
   "name": "talvia",
-  "version": "1.0.0-rc.4",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -20,6 +20,7 @@
     "backup:verify": "node scripts/verify-backup.mjs",
     "recovery:check": "node scripts/recovery-check.mjs",
     "release:check": "node scripts/release-check.mjs",
+    "certify:kali": "node scripts/certify-kali.mjs",
     "ai:check": "node launch.mjs ai-check",
     "voice:check": "node launch.mjs voice-check"
   }

@@ -1,5 +1,5 @@
 import {mfaRequired,readAdminKey} from '../admin-mfa.mjs';
-import {loadLocalEnv,appUrl} from '../config.mjs';
+import {loadLocalEnv,appUrl,requirePrivateRelease} from '../config.mjs';
 import {readKey} from '../encrypted-backup.mjs';
 import {statSync,realpathSync,statfsSync} from 'node:fs';
 import {join,resolve} from 'node:path';
@@ -8,7 +8,7 @@ import {execFileSync} from 'node:child_process';
 export function checkProcesses(list,root,expected='online'){if(!Array.isArray(list)||list.length!==2||JSON.stringify(list.map(p=>p.name).sort())!==JSON.stringify(['talvia-bot','talvia-miniapp']))throw Error('PM2 no contiene exclusivamente los dos procesos TALVIA');for(const p of list){if(p.pm2_env?.status!==expected||realpathSync(p.pm2_env.pm_cwd)!==realpathSync(root))throw Error('Estado o directorio PM2 incorrecto');}}
 export function checkFlags(env){for(const k of ['AI_ENABLED','TALVIA_GROQ_ENABLED','CV_ANALYSIS_ENABLED','EXTERNAL_ALERTS_ENABLED','AUTO_APPLY_ENABLED','VOICE_PRACTICE_ENABLED','VOICE_TTS_ENABLED','VOICE_COACH_ENABLED','VOICE_COACH_TTS_ENABLED','VOICE_LIVE_ENABLED'])if(env[k]!==undefined&&env[k]!==''&&env[k]!=='false')throw Error('Deshabilita '+k+' antes de actualizar');}
 export async function checkUpgrade(root,oldVersion,oldRevision){
- loadLocalEnv(join(root,'.env'));checkFlags(process.env);
+ loadLocalEnv(join(root,'.env'));requirePrivateRelease(process.env);checkFlags(process.env);
  const url=appUrl(process.env.APP_URL);if(Number(process.env.PORT||18220)!==18220||resolve(root,process.env.DATA_DIR||'./data')!==join(root,'data'))throw Error('Puerto o DATA_DIR no corresponden al piloto esperado; revisión manual');
  const database=statSync(join(root,'data','recruitment.db'));if(!database.isFile()||database.size>64*1024*1024)throw Error('Base fuera del límite de respaldo del piloto');const fs=statfsSync(root);if(fs.bavail*fs.bsize<Math.max(256*1024*1024,8*database.size))throw Error('Espacio insuficiente para actualización y respaldo');
  if(mfaRequired()){const ids=(process.env.ADMIN_IDS||'').split(',').map(x=>x.trim()).filter(Boolean);if(!ids.length)throw Error('Sin administradores MFA');for(const id of ids)readAdminKey(id);console.log('PASS: claves MFA locales disponibles');}

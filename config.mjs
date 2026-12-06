@@ -20,3 +20,5 @@ export function loadLocalEnv(file='.env',target=process.env){
  if(!['','true','false'].includes(target.EXTERNAL_ALERTS_ENABLED||''))throw Error('EXTERNAL_ALERTS_ENABLED inválido');
  return target;
 }
+// 1.0 code candidate: commercial public access remains deliberately unavailable in this build.
+export function requirePrivateRelease(env=process.env){if(env.OPEN_REGISTRATION==='true')throw Error('La compilación 1.0 requiere piloto privado hasta certificación comercial');}
