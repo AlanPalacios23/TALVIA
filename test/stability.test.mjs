@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {spawn} from 'node:child_process';
 import {createHmac} from 'node:crypto';
 import {appUrl,loadLocalEnv} from '../config.mjs';
+import {loadCheck} from '../load-check.mjs';
 const url='https://talvia.alan-palacios-dev.com';
 test('URL oficial normalizada',()=>assert.equal(appUrl(url+'/'),url));
 test('rechaza URL de ejemplo, HTTP, credenciales y ruta',()=>{for(const x of ['https://reclutamiento.example.com','http://talvia.alan-palacios-dev.com','https://u@talvia.alan-palacios-dev.com',url+'/otra',url+'?x=1'])assert.throws(()=>appUrl(x));});
@@ -24,6 +25,7 @@ test('flujo HTTP firmado, aislamiento, consentimiento y borrado', {timeout:20000
  const burst=Array.from({length:48},(_,i)=>i%4===0?'/api/me':i%4===1?'/health':i%4===2?'/ready':'/app.js');
  for(let wave=0;wave<12;wave++){const results=await Promise.all(burst.map(async path=>{const r=await fetch(base+path,{signal:AbortSignal.timeout(5000)});await r.arrayBuffer();return r.status;}));assert.deepEqual(results,burst.map(path=>path==='/api/me'?401:200));assert.equal((await req('/ready'))[1].ready,true);}
  for(const [path,name] of [['/','index.html'],['/app.js','app.js'],['/style.css','style.css']]){const r=await fetch(base+path,{signal:AbortSignal.timeout(5000)});assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');assert.equal(r.headers.get('x-content-type-options'),'nosniff');assert.deepEqual(Buffer.from(await r.arrayBuffer()),readFileSync(new URL('../public/'+name,import.meta.url)));}
+ const load=await loadCheck({port:Number(port),waves:3,concurrency:6,intervalMs:100});assert.equal(load.ok,true);assert.equal(load.total,18);assert.equal(load.failed,0);
  assert.equal((await req('/api/me'))[0],401);
  assert.equal((await req('/api/video'))[0],401);
  assert.equal((await req('/api/me',33))[0],403);

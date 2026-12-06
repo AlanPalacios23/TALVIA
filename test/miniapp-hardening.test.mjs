@@ -65,3 +65,8 @@ test('external search defaults are bounded and local; using preferences does not
  const handler=app.slice(app.indexOf("$('external-use-preferences').onclick="),app.indexOf("$('external-form').onsubmit="));
  assert.doesNotMatch(handler,/await api\(|\.submit\(/);assert.match(handler,/Revisa los datos y pulsa Buscar vacantes/);
 });
+test('administrative unlock responses are invalidated even before an MFA token exists',async()=>{
+ const {sandbox:s,reply}=apiHarness();s.lock();
+ const pending=s.api('admin/mfa','POST',{code:'000000'});s.lock();reply({token:'stale'});
+ await assert.rejects(pending,/sesión cambió/);
+});
