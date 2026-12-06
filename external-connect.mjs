@@ -19,7 +19,7 @@ export function recommendExternal(items,prefs={}){
  }).sort((a,b)=>b.matches-a.matches||b.skills-a.skills||a.i-b.i).map(x=>x.job);
 }
 export function openExternalConnect(store,agent,{env=process.env,fetcher=fetch,clock=Date.now}={}){
- const applications=openExternalApplications(store,{clock}),jooble=openExternalSearch(store.db,{env,fetcher,clock}),ats=openAtsSearch({env,fetcher,clock});
+ const applications=openExternalApplications(store,{clock,sourceAllowed:sourceAvailable}),jooble=openExternalSearch(store.db,{env,fetcher,clock}),ats=openAtsSearch({env,fetcher,clock});
  const account=(id,g)=>{const u=store.get(id);return u&&u.generation===g&&u.consent===PRIVACY_VERSION&&isPilot(id)&&roleFor(id,u)==='candidate'?u:null;};
  function sourceAvailable(provider,board){return externalSources(env).some(s=>s.provider===provider&&s.board===board);}
  async function search(id,g,p){
