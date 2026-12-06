@@ -14,6 +14,7 @@
     "smoke": "node launch.mjs smoke",
     "check": "node launch.mjs check",
     "load:check": "node launch.mjs load-check",
+    "stripe:sandbox": "node scripts/stripe-sandbox.mjs",
     "backup": "node launch.mjs backup",
     "backup:key": "node scripts/backup-key.mjs",
     "backup:verify": "node scripts/verify-backup.mjs",
