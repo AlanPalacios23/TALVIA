@@ -22,7 +22,7 @@ test('Jooble search is opt-in and sends only explicit search fields',async()=>{
 test('external results reject foreign and malformed links and deduplicate posts',()=>{
  const x=normalizeJooble({totalCount:4,jobs:[
  {title:'<b>Python</b>',link:'https://mx.jooble.org/jdp/123'},
- {title:'Duplicate',link:'https://mx.jooble.org/jdp/123?tracking=x'},
+ {title:'Duplicate',link:'https://mx.jooble.org/jdp/123/?tracking=x'},
  {title:'Wrong domain',link:'https://mx.jooble.org.evil.example/jdp/123'},
  {title:'Wrong path',link:'https://mx.jooble.org/redirect'}]});
  assert.equal(x.items.length,1);assert.equal(x.items[0].title,'Python');assert.equal(x.total,4);
@@ -36,5 +36,15 @@ test('daily quota is durable and exhausted requests never reach provider',async(
  const b=openExternalSearch(db,{env,clock:()=>now,fetcher});
  await assert.rejects(b({keywords:'SQL',location:'Jalisco'}),/límite diario/);assert.equal(calls,1);
  now+=86400000;await b({keywords:'SQL',location:'Jalisco'});assert.equal(calls,2);
+ }finally{db.close();}
+});
+test('identical in-flight Jooble searches share one request; malformed payloads are not cached as empty results',async()=>{
+ const db=new DatabaseSync(':memory:');let calls=0,release;
+ try{
+  const gate=new Promise(resolve=>{release=resolve;});
+  const search=openExternalSearch(db,{env,fetcher:async()=>{calls++;if(calls===1){await gate;return new Response('{"jobs":[]}');}if(calls===2)return new Response('{"error":"fixture"}');return new Response('{"jobs":[]}');}});
+  const q={keywords:'Python',location:'Jalisco'},a=search(q),b=search(q);assert.equal(calls,1);release();assert.deepEqual(await a,await b);
+  const other={keywords:'SQL',location:'Jalisco'};await assert.rejects(search(other),/Jooble no disponible/);await search(other);assert.equal(calls,3);
+  assert.equal(db.prepare('SELECT used FROM external_search_budget').get().used,3);
  }finally{db.close();}
 });
