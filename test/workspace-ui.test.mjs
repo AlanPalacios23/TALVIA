@@ -10,6 +10,7 @@ test('client-only sections preserve server role authorization and do not expose 
  const views=vm.runInNewContext(source+';availableViews');
  const call=a=>Array.from(views(a));
  assert.deepEqual(call({role:'candidate',consented:true,views:['candidate','help']}),['candidate','cv-page','dossier-page','help']);
+ assert.deepEqual(call({role:'candidate',consented:true,views:['candidate','help'],externalJobsAvailable:false,externalHistoryAvailable:true}),['candidate','cv-page','external-page','dossier-page','help']);
  assert.deepEqual(call({role:'company',consented:true,views:['company','jobs','help']}),['company','recruitment-page','jobs','help']);
  assert.deepEqual(call({role:'admin',consented:true,views:['admin','help']}),['admin','help']);
  assert.deepEqual(call({role:'candidate',consented:false,views:['candidate','help']}),[]);
