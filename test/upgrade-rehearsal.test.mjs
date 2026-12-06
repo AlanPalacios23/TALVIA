@@ -16,7 +16,7 @@ test('encrypted migration rehearsal preserves legacy source and verifies idempot
 });
 test('controlled upgrade refuses experimental voice flags',()=>{
  assert.doesNotThrow(()=>checkFlags({VOICE_LIVE_ENABLED:'false',VOICE_COACH_TTS_ENABLED:'false'}));
- for(const key of ['VOICE_LIVE_ENABLED','VOICE_COACH_TTS_ENABLED','AI_ENABLED'])assert.throws(()=>checkFlags({[key]:'true'}));
+ for(const key of ['VOICE_LIVE_ENABLED','VOICE_COACH_TTS_ENABLED','AI_ENABLED','TALVIA_GROQ_ENABLED','EXTERNAL_ALERTS_ENABLED'])assert.throws(()=>checkFlags({[key]:'true'}));
 });
 
 test('migration fingerprints reject same-count modifications and preserve typed values with added columns',()=>{
