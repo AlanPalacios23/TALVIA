@@ -5,7 +5,7 @@ import {join,resolve} from 'node:path';
 import {loadLocalEnv} from '../config.mjs';
 import {botHealth} from '../observability.mjs';
 import {revision,matchesRelease} from '../release.mjs';
-import {recoveryPlan,deploymentJournal} from '../recovery-plan.mjs';
+import {recoveryPlan,deploymentJournal,completedDeployment} from '../recovery-plan.mjs';
 try{
  const strict=process.argv.slice(2).includes('--strict');if(process.argv.slice(2).some(x=>x!=='--strict'))throw Error('Argumento inválido');
  const root=realpathSync(process.cwd());loadLocalEnv(join(root,'.env'));if(resolve(root,process.env.DATA_DIR||'./data')!==join(root,'data')||Number(process.env.PORT||18220)!==18220)throw Error('Infraestructura no reconocida');
@@ -16,7 +16,7 @@ try{
  const journalPath=join(home,'deploy-status');let journal=null;try{const stat=lstatSync(journalPath);if(!stat.isFile()||(stat.mode&0o077)!==0||stat.size>4096)throw Error('Diario no privado');journal=deploymentJournal(readFileSync(journalPath,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
  const bot=botHealth(join(root,'data'),Date.now(),strict?revision:null);
  const plan=recoveryPlan(list,root,{httpHealthy,dbReady,botAgeSeconds:bot.ageSeconds,journal});
- const healthy=httpHealthy&&dbReady&&bot.online&&list.every(p=>p.pm2_env.status==='online')&&journal?.state==='completed'&&(!strict||!!revision);
+ const healthy=httpHealthy&&dbReady&&bot.online&&list.every(p=>p.pm2_env.status==='online')&&(strict?completedDeployment(journal,revision):journal?.state==='completed');
  if(strict&&!healthy)process.exitCode=1;
  console.log(JSON.stringify({mode:'diagnostic-only',healthy,...plan}));if(plan.action)console.log('Revisa los logs privados y el procedimiento de recuperación antes de ejecutar un reinicio explícito.');
 }catch{console.error('Diagnóstico no disponible. Revisa PM2 dedicado y configuración privada; no se modificaron servicios.');process.exitCode=1;}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {recoveryPlan,deploymentJournal} from '../recovery-plan.mjs';
+import {recoveryPlan,deploymentJournal,completedDeployment} from '../recovery-plan.mjs';
 const root=process.cwd(),list=(web='online',bot='online')=>[{name:'talvia-miniapp',pm2_env:{status:web,pm_cwd:root}},{name:'talvia-bot',pm2_env:{status:bot,pm_cwd:root}}];
 const healthy={httpHealthy:true,dbReady:true,botAgeSeconds:5};
 test('recovery planner proposes only an errored TALVIA service; never restarts stopped or unready services',()=>{
@@ -20,4 +20,9 @@ test('recovery never recommends restart during unfinished deployment and rejects
  assert.equal(recoveryPlan(list('errored'),root,{...healthy,httpHealthy:false,journal:deploymentJournal(raw('completed','complete'))}).action,'talvia-miniapp');
  for(const bad of ['state=running',raw('completed','starting'),raw('failed','backup')+'state=completed\n'])assert.throws(()=>deploymentJournal(bad));
  assert.equal(deploymentJournal(null),null);
+});
+
+test('strict recovery certification requires the completed deployment for the exact active commit',()=>{
+ const target='b'.repeat(40),raw='state=completed\nphase=complete\nold='+'a'.repeat(40)+'\ntarget='+target+'\nbackup=/private/archive\n';
+ const journal=deploymentJournal(raw);assert.equal(completedDeployment(journal,target),true);assert.equal(completedDeployment(journal,'a'.repeat(40)),false);assert.equal(completedDeployment(null,target),false);assert.equal(completedDeployment(journal,null),false);
 });

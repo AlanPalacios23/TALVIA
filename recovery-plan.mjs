@@ -4,7 +4,10 @@ export function deploymentJournal(raw){
  if(typeof raw!=='string'||raw.length>4096)throw Error('Diario de actualización inválido');
  const fields=new Map();for(const line of raw.trimEnd().split('\n')){const i=line.indexOf('=');if(i<1||fields.has(line.slice(0,i)))throw Error('Diario de actualización inválido');fields.set(line.slice(0,i),line.slice(i+1));}
  const state=fields.get('state'),phase=fields.get('phase');if(!['running','failed','interrupted','completed'].includes(state)||!['preflight','stopping','backup','rehearsal','switching','starting','validation','complete'].includes(phase)||!['old','target'].every(k=>/^[a-f0-9]{40}$/.test(fields.get(k)||''))||state==='completed'&&phase!=='complete')throw Error('Diario de actualización inválido');
- return {state,phase};
+ return {state,phase,target:fields.get('target')};
+}
+export function completedDeployment(journal,revision){
+ return /^[a-f0-9]{40}$/.test(revision||'')&&journal?.state==='completed'&&journal.phase==='complete'&&journal.target===revision;
 }
 export function recoveryPlan(list,root,{httpHealthy,dbReady,botAgeSeconds,journal=null}){
  if(!Array.isArray(list)||list.length!==2||list.map(p=>p.name).sort().join(',')!=='talvia-bot,talvia-miniapp')throw Error('PM2 no es exclusivamente TALVIA');
