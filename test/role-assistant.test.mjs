@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {isGreeting,useRoleAssistant,roleAssistant,roleWelcome,conversationMessages,repeatsAnswer} from '../role-assistant.mjs';import {openChatConsent} from '../chat-consent.mjs';import {openStore} from '../store.mjs';import {mkdtempSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {isGreeting,useRoleAssistant,roleAssistant,roleWelcome,conversationMessages,repeatsAnswer,repeatsQuestion} from '../role-assistant.mjs';import {openChatConsent} from '../chat-consent.mjs';import {openStore} from '../store.mjs';import {mkdtempSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';
 test('saludos naturales y asistente por rol sin acceso a registros',async()=>{for(const t of ['Holaa','Holaaa!','¡Hola!','Buenos días'])assert.equal(isGreeting(t),true);for(const role of ['admin','company','candidate']){assert.equal(useRoleAssistant(role,'Holaa'),true);const a=await roleAssistant(role,'Holaa',{settings:{enabled:true,url:'http://127.0.0.1:11434',model:'test'},fetcher:async(u,o)=>{assert.equal(u,'http://127.0.0.1:11434/api/chat');const b=JSON.parse(o.body);assert.equal(b.messages.length,2);assert.equal(b.format,undefined);assert.match(b.messages[1].content,/salúdame/);return {ok:true,json:async()=>({done_reason:'stop',message:{content:'¡Hola! Puedo orientarte.'}})};}});assert.equal(a,'¡Hola! Puedo orientarte.');}assert.equal(useRoleAssistant('candidate','mis postulaciones'),true);assert.equal(useRoleAssistant(null,'Holaa'),false);assert.match(roleWelcome(null),/acepta el aviso/);await assert.rejects(roleAssistant('admin','/confirmar abc',{settings:{enabled:true}}));await assert.rejects(roleAssistant('admin','Hola',{settings:{enabled:false}}));});
 test('administrador requiere consentimiento y conserva opt-out sin conferir privilegios',()=>{const dir=mkdtempSync(join(tmpdir(),'talvia-admin-ai-'));const s=openStore(dir),old={ADMIN_IDS:process.env.ADMIN_IDS,PILOT_IDS:process.env.PILOT_IDS,OPEN_REGISTRATION:process.env.OPEN_REGISTRATION};Object.assign(process.env,{ADMIN_IDS:'3',PILOT_IDS:'1,2,3',OPEN_REGISTRATION:'false'});try{const c=openChatConsent(s.db);assert.equal(c.initialize(3,'x'),false);s.consent(3,'0.1');s.consent(2,'0.1');const g=s.get(3).generation;assert.equal(c.initialize(3,g),true);assert.equal(c.set(3,g,false),true);assert.equal(c.initialize(3,g),false);assert.equal(c.initialize(2,s.get(2).generation),false);assert.equal(c.set(3,'obsolete',true),false);s.remove(3);assert.equal(c.enabled(3,g),false);}finally{s.db.close();for(const [k,v] of Object.entries(old))if(v===undefined)delete process.env[k];else process.env[k]=v;rmSync(dir,{recursive:true,force:true});}});
 
@@ -36,4 +36,25 @@ test('conversation preserves explicit details near the end of a long recent ques
  assert.ok(query.length>240&&query.length<=400);
  assert.match(messages[1].content,/PostgreSQL/);
  assert.match(messages[0].content,/pregunta solo cuando falte información necesaria/);
+});
+
+test('rephrased introductions cannot repeat the same unanswered coaching question after a reply',async()=>{
+ const recent=[{query:'Me interesa programación',answer:'Cuéntame, ¿en qué área te gustaría trabajar?'}],query='En bases de datos';
+ assert.equal(repeatsQuestion('Perfecto. ¿En qué área te gustaría trabajar?',recent),true);
+ assert.equal(repeatsQuestion('Perfecto. ¿Has creado proyectos con PostgreSQL?',recent),false);
+ let calls=0;
+ const result=await roleAssistant('candidate',query,{settings:{enabled:true,url:'http://127.0.0.1:11434',model:'fixture'},recent,fetcher:async(_,o)=>{
+  calls++;const messages=JSON.parse(o.body).messages;
+  assert.match(messages[0].content,/información más reciente/);
+  return Response.json({message:{content:calls===1?'Perfecto. ¿En qué área te gustaría trabajar?':'Para bases de datos, practica SQL y modelado relacional.'}});
+ }});
+ assert.equal(calls,2);assert.match(result,/modelado relacional/);
+});
+test('context keeps the latest correction and earlier safe turns, within the existing budget',()=>{
+ const recent=[{query:'Prefiero JavaScript',answer:'Puedes aprender desarrollo web.'},{query:'Me interesa Python',answer:'Practica automatización.'},{query:'Mi objetivo ahora es PostgreSQL',answer:'Estudia SQL.'},{query:'correo@example.com',answer:'No incluir.'},{query:'Quiero aprender SQL',answer:'Practica consultas.'}];
+ const messages=conversationMessages('candidate','¿Y por dónde empiezo?',recent);
+ assert.equal(messages.filter(m=>m.role==='assistant').length,4);
+ assert.doesNotMatch(JSON.stringify(messages),/correo@example/);assert.match(messages[0].content,/información más reciente/);
+ assert.match(messages[5].content,/PostgreSQL/);
+ const history=messages.slice(1,-1);assert.ok(history.reduce((n,m)=>n+m.content.length,0)<=1800);
 });
