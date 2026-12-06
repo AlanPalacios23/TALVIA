@@ -34,6 +34,7 @@ export function openExternalAlerts(store,agent,connect,notifications,{env=proces
   const c=criteria(id,g);
   if(!c){pending.delete(String(id));await send(id,'Guarda un puesto y ciudad en tus preferencias y activa los avisos de Telegram con «activar avisos».');return true;}
   if(action==='preview'){
+   const existing=get(id,g);if(existing&&valid(existing)){pending.delete(String(id));await send(id,'Tus alertas ya están activas. Conservamos el calendario y el historial de ofertas.');return true;}
    const now=clock();for(const [k,v] of pending)if(v.until<=now)pending.delete(k);pending.delete(String(id));while(pending.size>=100)pending.delete(pending.keys().next().value);
    pending.set(String(id),{g,...c,until:now+15*60000});
    const q=JSON.parse(c.query);await send(id,'Autorizar alertas: consultar Jooble con '+q.keywords+' — '+q.location+' como máximo una vez al día, sujeto a cuota. Solo se comparten estos dos términos. El primer resultado será la referencia inicial; los nuevos generan un aviso. No se envía CV ni candidatura. Cambiar preferencias o desactivar avisos detiene las alertas. Confirma con /alertas_empleo confirmar.');return true;
@@ -42,11 +43,13 @@ export function openExternalAlerts(store,agent,connect,notifications,{env=proces
   if(!p||p.g!==g||p.until<=clock()||p.prefs!==c.prefs||p.query!==c.query){await send(id,'Autorización vencida o preferencias modificadas. Usa /alertas_empleo activar.');return true;}
   db.exec('BEGIN IMMEDIATE');try{
    const existing=get(id,g);
+   if(existing&&valid(existing)){db.exec('COMMIT');await send(id,'Tus alertas ya están activas.');return true;}
    if(!existing?.active&&db.prepare('SELECT count(*) n FROM external_alerts WHERE active=1').get().n>=10){db.exec('ROLLBACK');await send(id,'El piloto alcanzó el límite de diez suscripciones.');return true;}
-   db.prepare("INSERT INTO external_alerts VALUES(?,?,?,?,?,1,?,'[]') ON CONFLICT(id) DO UPDATE SET generation=excluded.generation,revision=excluded.revision,prefs=excluded.prefs,query=excluded.query,active=1,next_at=excluded.next_at,seen='[]'").run(String(id),g,randomUUID(),c.prefs,c.query,clock());
+   const nextAt=Math.max(clock(),existing?.next_at||0),seen=existing?.query===c.query?existing.seen:'[]';
+   db.prepare("INSERT INTO external_alerts VALUES(?,?,?,?,?,1,?,?) ON CONFLICT(id) DO UPDATE SET generation=excluded.generation,revision=excluded.revision,prefs=excluded.prefs,query=excluded.query,active=1,next_at=excluded.next_at,seen=excluded.seen").run(String(id),g,randomUUID(),c.prefs,c.query,nextAt,seen);
    db.prepare("DELETE FROM notification_queue WHERE recipient=? AND generation=? AND kind='external_vacancies'").run(String(id),g);db.exec('COMMIT');
   }catch(e){db.exec('ROLLBACK');throw e;}
-  await send(id,'Alertas activadas. La primera consulta establece la referencia; después avisaremos cuando detectemos nuevas ofertas.');return true;
+  await send(id,'Alertas activadas. Conservamos el límite de una consulta diaria. Si no hay una referencia inicial, la primera consulta la establecerá.');return true;
  }
  let running=false;
  async function tick(){
