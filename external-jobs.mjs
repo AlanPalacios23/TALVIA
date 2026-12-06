@@ -5,7 +5,7 @@ const host='mx.jooble.org';
 export function joobleAvailable(env=process.env){return env.EXTERNAL_JOBS_ENABLED==='true'&&/^[A-Za-z0-9_-]{10,200}$/.test(env.JOOBLE_API_KEY||'');}
 function plain(v,max){return typeof v==='string'?v.replace(/<[^>]*>/g,' ').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,max):'';}
 export function cleanExternalQuery(q){
- const keywords=typeof q?.keywords==='string'?q.keywords.trim():'',location=typeof q?.location==='string'?q.location.trim():'';
+ const keywords=typeof q?.keywords==='string'?q.keywords.trim().replace(/ +/g,' '):'',location=typeof q?.location==='string'?q.location.trim().replace(/ +/g,' '):'';
  if(!keywords||keywords.length>100||!location||location.length>100||!canInterpret(keywords)||!canInterpret(location)||!(/^[\p{L}\p{N} .,+#&()/-]+$/u.test(keywords))||!(/^[\p{L}\p{N} .,-]+$/u.test(location)))throw Error('Escribe únicamente puesto y ciudad, sin contactos ni datos personales.');
  return {keywords,location,page:1,ResultOnPage:15,companysearch:false};
 }

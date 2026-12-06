@@ -41,3 +41,11 @@ button{font-size:14px;font-weight:650;min-height:44px;border-radius:10px;padding
 .apply-fit{padding:9px 0;color:var(--muted);font-size:13px}.apply-fit p{margin:5px 0}.apply-fit small{display:block;font-size:11px;line-height:1.5}.fit-preview{font-size:12px;color:var(--accent)}.apply-advice:empty{display:none}.apply-advice{margin:8px 0;padding:8px 12px;background:var(--surface);border-left:2px solid var(--accent);font-size:13px}
 
 #external-source{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:inherit;font:inherit;margin-top:6px}#external-draft details small{display:block;color:var(--muted);line-height:1.5;margin-bottom:12px}
+
+/* Mobile polish: visible navigation, safe insets, stable fields, accessible focus. */
+main{padding-top:max(14px,env(safe-area-inset-top));padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+.top>div,.page-heading>*{min-width:0;overflow-wrap:anywhere}.top .tag{white-space:normal;text-align:right;letter-spacing:.04em}.hero h1{overflow-wrap:anywhere}
+nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));overflow:visible;top:env(safe-area-inset-top,0px)}nav button{min-height:44px;white-space:normal;line-height:1.2;padding:8px 4px}nav button[aria-pressed=true]{box-shadow:none!important}
+.profile-fieldset summary,.simple-detail>summary{min-height:44px}.profile-fieldset summary:focus-visible,.simple-detail>summary:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
+textarea:focus,.profile-fieldset textarea:focus{min-height:78px}.external-job,.review-card,.cv-field-detail{min-width:0;overflow-wrap:anywhere}.external-job a{min-height:44px}.cv-import-row label{min-height:44px;align-items:center}.cv-import-row input{flex:0 0 18px}
+@media(max-width:380px){main{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}nav{grid-template-columns:repeat(3,minmax(0,1fr))}.tag{max-width:84px}.panel{padding:15px 12px}}

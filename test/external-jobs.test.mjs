@@ -48,3 +48,12 @@ test('identical in-flight Jooble searches share one request; malformed payloads 
   assert.equal(db.prepare('SELECT used FROM external_search_budget').get().used,3);
  }finally{db.close();}
 });
+test('equivalent spacing shares the same provider quota and cached result',async()=>{
+ const db=new DatabaseSync(':memory:');let calls=0;
+ try{
+  const search=openExternalSearch(db,{env,fetcher:async(_,o)=>{calls++;assert.equal(JSON.parse(o.body).keywords,'Python SQL');return new Response('{"jobs":[]}');}});
+  await Promise.all([search({keywords:'Python   SQL',location:'Jalisco'}),search({keywords:'Python SQL',location:'Jalisco'})]);
+  await search({keywords:'Python SQL',location:' Jalisco '});
+  assert.equal(calls,1);assert.equal(db.prepare('SELECT used FROM external_search_budget').get().used,1);
+ }finally{db.close();}
+});

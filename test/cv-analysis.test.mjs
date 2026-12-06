@@ -32,3 +32,7 @@ test('local CV recognizes bullet-prefixed headings and full-width separators wit
  const text='• Nombre completo： Candidato ficticio\n- Educación: Ingeniería\n● Habilidades técnicas： SQL\n• Idiomas\nInglés B2\n• Contacto\n- candidato@example.com\n• Referencias\n- Supervisor directo\n- tercero@example.com';
  assert.deepEqual(suggestCvLocally(text),{name:'Candidato ficticio',education:'Ingeniería',skills:'SQL',contact:'candidato@example.com',languages:'Inglés B2',references:'Supervisor directo'});
 });
+test('local CV supports CR-only documents, explicit dash labels and common bilingual headings',()=>{
+ const text='Full name — Candidato ficticio\rAcademic qualifications: Ingeniería\rProfessional background — Proyecto SQL\rTechnical competencies: Python\rLicenses and certifications: Curso SQL\rLanguages: English B2';
+ assert.deepEqual(suggestCvLocally(text),{name:'Candidato ficticio',education:'Ingeniería',experience:'Proyecto SQL',skills:'Python',languages:'English B2',certifications:'Curso SQL'});
+});

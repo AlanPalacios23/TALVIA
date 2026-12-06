@@ -35,7 +35,8 @@ test('Telegram external search is explicit, cancelable and shares durable candid
   const miniapp=openExternalConnect(s,agent,options);assert.equal(miniapp.applications.list(1,g).length,1);assert.equal(miniapp.applications.list(1,g)[0].status,'prepared');assert.deepEqual(miniapp.applications.list(2,g2),[]);assert.equal(miniapp.applications.hasHistory(1,g),true);assert.equal(miniapp.applications.hasHistory(2,g2),false);
   await chat.handle(1,g,'preparar externa 1',send);assert.equal(miniapp.applications.list(1,g).length,1);
   env.EXTERNAL_JOBS_ENABLED='false';try{await chat.handle(1,g,'preparar externa 1',send);assert.match(messages.at(-1)[1],/No se preparó/);assert.equal(miniapp.applications.hasHistory(1,g),true);}finally{env.EXTERNAL_JOBS_ENABLED='true';}
-  await chat.handle(1,g,'mis postulaciones externas',send);await chat.handle(1,g,'detalle externa 1',send);assert.match(messages.at(-1)[1],/Python SQL/);
+  const prepared=miniapp.applications.list(1,g)[0];const sent=miniapp.applications.change(1,g,prepared.ref,prepared.revision,'sent_declared',true);assert.ok(sent);assert.equal(miniapp.applications.change(1,g,prepared.ref,prepared.revision,'closed',true),null);
+  await chat.handle(1,g,'mis postulaciones externas',send);assert.match(messages.at(-1)[1],/Envío registrado por ti/);await chat.handle(1,g,'detalle externa 1',send);assert.match(messages.at(-1)[1],/Python SQL/);
   await chat.handle(1,g,'/empleo',send);now+=16*60000;await chat.handle(1,g,'/confirmar_busqueda',send);assert.equal(calls,1);
   assert.doesNotMatch(JSON.stringify(messages),/privado@example.com/);
  }finally{s?.db.close();for(const [k,v] of Object.entries(old)){if(v===undefined)delete process.env[k];else process.env[k]=v;}rmSync(dir,{recursive:true,force:true});}

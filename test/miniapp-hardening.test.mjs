@@ -38,3 +38,13 @@ test('Mini App handles malformed API envelopes without rendering them or leaking
  for(const data of [null,[],true,'unexpected']){const p=s.api('me');reply(data);await assert.rejects(p,/Respuesta no disponible/);}
  const p=s.api('me');reply(null,false);await assert.rejects(p,/Respuesta no disponible/);
 });
+test('CV review opens only the affected groups and caps the remembered import revisions',()=>{
+ const start=app.indexOf('const seenCvDrafts=new Set()'),end=app.indexOf('function detectedCvFields()',start);
+ assert.ok(start>=0&&end>start);
+ const groups=['name','skills','city'].map(name=>({open:false,querySelectorAll:()=>[{name}]}));
+ const sandbox={$:()=>({querySelectorAll:()=>groups})};
+ runInNewContext(app.slice(start,end)+'\nthis.reveal=revealCvGroups;this.remember=rememberCvDraft;this.count=()=>seenCvDrafts.size;',sandbox);
+ sandbox.reveal(['skills']);assert.deepEqual(groups.map(g=>g.open),[false,true,false]);
+ for(let i=0;i<40;i++)assert.equal(sandbox.remember(String(i)),true);
+ assert.equal(sandbox.count(),32);assert.equal(sandbox.remember('39'),false);
+});

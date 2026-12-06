@@ -13,16 +13,16 @@ const headings=[
  ['name',/^(?:nombre(?: completo)?|full name|name)$/],
  ['city',/^(?:ubicacion|ciudad(?: y estado)?|localidad|location|city)$/],
  ['headline',/^(?:puesto(?: o especialidad| deseado| actual)?|especialidad|cargo|titulo profesional|profesion|job title|professional title|position)$/],
- ['education',/^(?:educacion|formacion(?: academica)?|estudios(?: y certificaciones)?|escolaridad|education|academic background)$/],
- ['experience',/^(?:experiencia(?: profesional| laboral)?|historial laboral|work experience|professional experience|employment history|experience)$/],
- ['skills',/^(?:habilidades(?: tecnicas)?|competencias(?: tecnicas)?|tecnologias|conocimientos(?: tecnicos)?|skills|technical skills|technologies)$/],
+ ['education',/^(?:educacion|formacion(?: academica)?|estudios(?: y certificaciones)?|escolaridad|education|academic background|academic qualifications|formacion profesional)$/],
+ ['experience',/^(?:experiencia(?: profesional| laboral)?|historial laboral|work experience|professional experience|employment history|professional background|experiencia de trabajo|experience)$/],
+ ['skills',/^(?:habilidades(?: tecnicas)?|competencias(?: tecnicas)?|tecnologias|conocimientos(?: tecnicos)?|skills|technical skills|technologies|herramientas(?: tecnicas)?|technical competencies)$/],
  ['salary',/^(?:expectativa salarial|pretension salarial|salario (?:esperado|deseado)|salary expectation|expected salary)$/],
  ['modality',/^(?:modalidad(?: preferida| de trabajo)?|work arrangement|work preference)$/],
  ['contact',/^(?:contacto(?: profesional)?|contact(?: information)?|correo(?: electronico)?|e-?mail|telefono(?: movil)?|celular|phone|mobile)$/],
  ['softSkills',/^(?:habilidades blandas|competencias blandas|soft skills|interpersonal skills)$/],
  ['languages',/^(?:idiomas(?: y nivel(?: declarado)?)?|languages)$/],
  ['availability',/^(?:disponibilidad(?: para comenzar| laboral| inmediata)?|availability|start date)$/],
- ['certifications',/^(?:certificaciones(?: declaradas)?|certificados|certifications|cursos y certificaciones)$/],
+ ['certifications',/^(?:certificaciones(?: declaradas)?|certificados|certifications|licenses and certifications|cursos y certificaciones)$/],
  ['references',/^(?:referencias(?: profesionales| laborales)?|references)$/],
  ['',/^(?:perfil(?: profesional)?|resumen(?: profesional)?|objetivo(?: profesional)?|datos personales|cursos|proyectos|projects|intereses|hobbies|summary|address|domicilio|direccion|curp|rfc|ine|estado civil|fecha de nacimiento|nacionalidad)$/]
 ];
@@ -34,13 +34,13 @@ export function suggestCvLocally(text){
  if(typeof text!=='string'||!text.trim()||text.length>18000)throw Error('Texto CV inválido');
  const fields=Object.fromEntries(Object.keys(CV_PROFILE_LIMITS).map(k=>[k,[]]));
  let field='',referenceBlock=false;
- const lines=text.replace(/\r/g,'').split(/[\n\f]/).map(s=>s.trim().replace(/[\u0000-\u0008\u000b\u000e-\u001f\u007f]/g,'')).filter(Boolean);
+ const lines=text.replace(/\r\n?/g,'\n').split(/[\n\f]/).map(s=>s.trim().replace(/[\u0000-\u0008\u000b\u000e-\u001f\u007f]/g,'')).filter(Boolean);
  // Our own PDF generator has a known header with name and title in that order.
  // Accept only its simple two-line header when the third line is a known section.
  if(lines[0]==='TALVIA | PERFIL PROFESIONAL'&&lines.length>=4&&lines[1].length<=120&&lines[2].length<=160&&!sensitive.test(lines[1]+' '+lines[2])&&!contactLike.test(lines[1]+' '+lines[2])&&headings.some(([,p])=>p.test(lines[3].normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()))){fields.name.push(lines[1]);fields.headline.push(lines[2]);lines.splice(0,3);}
  for(const line of lines){
   if(/^(?:TALVIA \| PERFIL PROFESIONAL|Datos declarados \| Piloto TALVIA)/i.test(line))continue;
-  const unbulleted=line.replace(/^(?:[•●▪◦‣*]|[-–—])\s+/u,'');const [head,...rest]=unbulleted.split(/[:：]/u);const norm=head.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  const unbulleted=line.replace(/^(?:[•●▪◦‣*]|[-–—])\s+/u,'');const [head,...rest]=unbulleted.split(/[:：]|\s+[–—]\s+/u);const norm=head.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
   const match=headings.find(([,pattern])=>pattern.test(norm));let value=line;
   if(match){
    // A reference's phone/email is not the candidate's contact.

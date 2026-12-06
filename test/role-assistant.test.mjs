@@ -30,3 +30,10 @@ test('short repeated coaching is detected without blocking ordinary acknowledgme
  assert.equal(repeatsAnswer('De acuerdo.',[{answer:'De acuerdo.'}]),false);
  assert.equal(repeatsAnswer('Destaca tus proyectos de Python.',[{answer:'Destaca tus proyectos de SQL.'}]),false);
 });
+test('conversation preserves explicit details near the end of a long recent question within the history budget',()=>{
+ const query='Quiero mejorar mi perfil. '+('He desarrollado proyectos. '.repeat(10))+' Mi objetivo es PostgreSQL.';
+ const messages=conversationMessages('candidate','¿Cómo empiezo?',[{query,answer:'Revisa tus proyectos.'}]);
+ assert.ok(query.length>240&&query.length<=400);
+ assert.match(messages[1].content,/PostgreSQL/);
+ assert.match(messages[0].content,/pregunta solo cuando falte información necesaria/);
+});
