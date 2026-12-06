@@ -57,3 +57,8 @@ test('network interruption during a cloud response is unavailable, but malformed
  const controller=new AbortController();controller.abort();
  await assert.rejects(groqChat(messages,{settings,signal:controller.signal,fetcher:async()=>interrupted()}),{name:'AbortError'});
 });
+test('cloud inference never dispatches a request already cancelled by its owner',async()=>{
+ const c=new AbortController();c.abort();let calls=0;
+ await assert.rejects(groqChat(messages,{settings,signal:c.signal,fetcher:async()=>{calls++;return new Response(JSON.stringify(reply));}}),{name:'AbortError'});
+ assert.equal(calls,0);
+});

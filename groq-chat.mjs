@@ -9,6 +9,7 @@ export function groqSettings(env=process.env){
 export class GroqUnavailable extends Error{constructor(){super('Groq temporalmente no disponible');}}
 export async function groqChat(messages,{settings=groqSettings(),fetcher=fetch,signal}={}){
  if(!settings.enabled||!/^gsk_[A-Za-z0-9_-]{16,200}$/.test(settings.key))throw Error('Groq no habilitado');
+ signal?.throwIfAborted();
  const timeout=AbortSignal.timeout(20000),deadline=signal?AbortSignal.any([signal,timeout]):timeout;
  let r;
  try{r=await fetcher(ENDPOINT,{method:'POST',redirect:'error',signal:deadline,headers:{authorization:'Bearer '+settings.key,'content-type':'application/json'},body:JSON.stringify({model:'openai/gpt-oss-20b',messages,reasoning_effort:'low',max_completion_tokens:512,temperature:0.3,stream:false})});}
@@ -16,7 +17,7 @@ export async function groqChat(messages,{settings=groqSettings(),fetcher=fetch,s
  if(!r.ok){void r.body?.cancel().catch(()=>{});if(r.status===429||r.status>=500)throw new GroqUnavailable();throw Error('Groq rechazó la consulta');}
  let data;try{data=await readModelJson(r,{signal:deadline});}catch(e){signal?.throwIfAborted();if(timeout.aborted||e instanceof ModelStreamUnavailable)throw new GroqUnavailable();throw e;}const choice=data.choices?.[0];
  if(choice?.finish_reason!=='stop'||choice.message?.role!=='assistant'||typeof choice.message.content!=='string'||!choice.message.content.trim()||choice.message.tool_calls?.length)throw Error('Respuesta Groq incompleta');
- return choice.message.content;
+ deadline.throwIfAborted();return choice.message.content;
 }
 // Consent is separate from local AI consent, scoped to a single account generation and role.
 // In-memory only, expires after ten minutes; a restart requires a new authorization.

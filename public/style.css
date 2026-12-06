@@ -49,3 +49,7 @@ nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));overflo
 .profile-fieldset summary,.simple-detail>summary{min-height:44px}.profile-fieldset summary:focus-visible,.simple-detail>summary:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
 textarea:focus,.profile-fieldset textarea:focus{min-height:78px}.external-job,.review-card,.cv-field-detail{min-width:0;overflow-wrap:anywhere}.external-job a{min-height:44px}.cv-import-row label{min-height:44px;align-items:center}.cv-import-row input{flex:0 0 18px}
 @media(max-width:380px){main{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}nav{grid-template-columns:repeat(3,minmax(0,1fr))}.tag{max-width:84px}.panel{padding:15px 12px}}
+/* Keep focused fields and anchored cards visible under the mobile navigation. */
+html{scroll-padding-top:calc(112px + env(safe-area-inset-top,0px))}input,textarea,select,summary{scroll-margin-top:12px}#external-draft{scroll-margin-top:12px}#progress-label{overflow-wrap:anywhere;text-align:right}.progress-label{gap:8px}.metric-grid>*{min-width:0;overflow-wrap:anywhere}
+@media(max-width:340px){.metric-grid{grid-template-columns:1fr}.page-heading{flex-wrap:wrap}.profile-actions button{flex-basis:100%}}
+@media(prefers-reduced-motion:reduce){nav,.profile-fieldset,.simple-detail{transition:none!important}}
