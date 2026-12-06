@@ -100,3 +100,14 @@ test('terminal rejection removes video access while preserving candidate video',
  assert.equal(a.followup.update(1,g(1),ref2,1,'not_selected',''),true);assert.equal(p.companyVideo(1,g(1),ref2),null);assert.equal(a.record360(1,g(1),ref2).hasVideo,false);assert.ok(p.metadata(4,g(4)));
 }));
 test('expired document intake is not reported as pending',()=>fixture(({s,g})=>{let now=1000;const d=openDossier(s.db,{clock:()=>now});assert.equal(d.begin(2,g(2),'certificado','Documento ficticio'),true);assert.equal(d.pending(2,g(2)),true);now+=900001;assert.equal(d.pending(2,g(2)),false);assert.equal(d.receive(2,g(2),{file_id:'fixture',mime_type:'application/pdf',file_name:'fixture.pdf',file_size:20}),null);}));
+test('company revision and candidate access changes prevent reuse of previous dossier grants',()=>fixture(({s,a,g,ref})=>{
+ const p={confirm:true,revision:0,profileRevision:1,fields:['languages'],documents:[]};
+ assert.equal(a.dossier.share(2,g(2),ref,p),true);
+ assert.deepEqual(a.dossier.company(1,g(1),ref).fields,{languages:'Inglés B1'});
+ assert.equal(a.dossier.company(3,g(3),ref),null);
+ process.env.PILOT_IDS='1,3,4';assert.equal(a.dossier.company(1,g(1),ref),null);
+ process.env.PILOT_IDS='1,2,3,4';assert.ok(a.dossier.company(1,g(1),ref));
+ s.company(1,{name:'Empresa revisada',status:'approved'});
+ assert.equal(a.dossier.company(1,g(1),ref),null);assert.equal(a.dossier.share(2,g(2),ref,{...p,revision:1}),false);
+ assert.equal(a.dossier.revoke(2,g(2),ref,1),true);
+}));

@@ -36,3 +36,6 @@ test('local CV supports CR-only documents, explicit dash labels and common bilin
  const text='Full name — Candidato ficticio\rAcademic qualifications: Ingeniería\rProfessional background — Proyecto SQL\rTechnical competencies: Python\rLicenses and certifications: Curso SQL\rLanguages: English B2';
  assert.deepEqual(suggestCvLocally(text),{name:'Candidato ficticio',education:'Ingeniería',experience:'Proyecto SQL',skills:'Python',languages:'English B2',certifications:'Curso SQL'});
 });
+test('CV preserves original punctuation within extracted professional evidence',()=>{
+ assert.deepEqual(suggestCvLocally('Experiencia — 2022 – 2025: Desarrollo de API\nEducación: Ingeniería — Especialidad: Software'),{experience:'2022 – 2025: Desarrollo de API',education:'Ingeniería — Especialidad: Software'});
+});

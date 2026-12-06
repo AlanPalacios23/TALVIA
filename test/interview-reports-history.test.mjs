@@ -74,3 +74,19 @@ test('historical metrics include closed jobs, distinguish offers and hiring, iso
 }));
 
 test('historical metrics remove revoked pilot access and obsolete company revisions',()=>fixture(({s,a,g})=>{assert.equal(a.operations.historical(1,g(1),2).totals.applications,1);process.env.PILOT_IDS='1,3,4';assert.equal(a.operations.historical(1,g(1),2).totals.applications,0);process.env.PILOT_IDS='1,2,3,4';assert.equal(a.operations.historical(1,g(1),2).totals.applications,1);s.company(1,{name:'Nueva revisión',status:'approved'});assert.equal(a.operations.historical(1,g(1),2).totals.applications,0);}));
+test('revoked candidate access and company revisions hide previously authorized interview reports',()=>fixture(({s,a,g,ref,advance})=>{
+ const r=a.reports;
+ assert.equal(a.followup.update(1,g(1),ref,0,'interview_requested','Entrevista'),true);
+ assert.equal(a.interviews.propose(1,g(1),ref,0,'2026-12-01T12:00Z',30,''),true);
+ assert.equal(a.interviews.decide(2,g(2),ref,1,'confirm'),true);
+ advance('2026-12-01T13:00:00Z');
+ assert.equal(r.save(2,g(2),ref,{revision:0,slotRevision:2,summary:'Resumen ficticio de proyectos.',confirm:true}),true);
+ assert.equal(r.share(2,g(2),ref,{revision:1,confirm:true}),true);
+ assert.ok(r.company(1,g(1),ref));assert.equal(r.company(4,g(4),ref),null);
+ process.env.PILOT_IDS='1,3,4';assert.equal(r.company(1,g(1),ref),null);
+ process.env.PILOT_IDS='1,2,3,4';assert.ok(r.company(1,g(1),ref));
+ s.company(1,{name:'Empresa nueva revisión',status:'approved'});
+ assert.equal(r.company(1,g(1),ref),null);assert.equal(r.candidate(2,g(2),ref).canShare,false);
+ assert.equal(r.revoke(2,g(2),ref,{revision:2,confirm:true,remove:true}),true);
+ assert.equal(r.candidate(2,g(2),ref).summary,'');
+}));

@@ -66,3 +66,13 @@ test('concurrent callers cannot mutate shared vacancy results or cache entries',
  const c=await search(q);assert.equal(c.items[0].title,'SQL');assert.equal(c.items.length,1);assert.equal(calls,1);
  }finally{db.close();}
 });
+test('provider 429 opens bounded cooldown without consuming further daily quota; cached searches still work',async()=>{
+ const db=new DatabaseSync(':memory:');let now=Date.parse('2026-12-06T12:00:00Z'),calls=0;
+ try{const search=openExternalSearch(db,{env,clock:()=>now,fetcher:async()=>{calls++;if(calls===2)return new Response('',{status:429,headers:{'retry-after':'120'}});return new Response('{"jobs":[]}');}});
+ const q=k=>({keywords:k,location:'Jalisco'});await search(q('SQL'));
+ await assert.rejects(search(q('Python')),/Cuota de Jooble/);
+ await assert.rejects(search(q('Java')),/Cuota de Jooble/);await search(q('SQL'));
+ assert.equal(calls,2);assert.equal(db.prepare('SELECT used FROM external_search_budget').get().used,2);
+ now+=120000;await search(q('Java'));assert.equal(calls,3);
+ }finally{db.close();}
+});
