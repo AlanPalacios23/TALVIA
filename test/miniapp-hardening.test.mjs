@@ -10,7 +10,7 @@ test('Mini App static references resolve uniquely in HTML',()=>{
 function apiHarness(){let pending;const start=app.indexOf('async function api('),end=app.indexOf('const fields=',start);assert.ok(start>=0&&end>start);
  const sandbox={AbortController,setTimeout,clearTimeout,fetch:()=>new Promise(resolve=>pending=resolve)};
  runInNewContext("let pageEpoch=0,adminEpoch=0,me={accountVersion:'g',revisions:{}},adminSession={token:'fixture'},tg={initData:'fixture'};function clearAdminSession(){adminSession=null;adminEpoch++;}\n"+app.slice(start,end)+"\nthis.api=api;this.lock=clearAdminSession;this.navigate=()=>pageEpoch++;this.changeAccount=()=>me={accountVersion:'next'};this.unlock=()=>adminSession={token:'new'};",sandbox);
- return {sandbox,reply:(data,ok=true)=>pending({ok,json:async()=>data})};}
+ return {sandbox,reply:(data,ok=true,extra={})=>pending({ok,json:async()=>data,...extra})};}
 test('Mini App discards late administrative response after lock, without affecting ordinary reads',async()=>{
  const {sandbox:s,reply}=apiHarness();let p=s.api('admin/diagnostics');s.lock();reply({secret:'old'});await assert.rejects(p,/sesión cambió/);
  p=s.api('me');reply({ok:true});assert.equal((await p).ok,true);
@@ -76,4 +76,16 @@ test('optional preferences failure leaves the profile accessible but never ignor
  assert.equal(await sandbox.get(async()=>{throw Error('Sin conexión');}),null);
  await assert.rejects(sandbox.get(async()=>{throw Error('La sesión cambió. Actualiza antes de continuar.');}),/sesión cambió/);
  assert.equal((await sandbox.get(async()=>({terms:'Python'}))).terms,'Python');
+});
+test('Mini App shows bounded provider retry times and rejects malformed error objects',async()=>{
+ const {sandbox:s,reply}=apiHarness();let p=s.api('agent/preferences');reply({error:'Limitado'},false,{status:429,headers:{get:()=> '25'}});await assert.rejects(p,/25 segundos/);
+ p=s.api('me');reply({error:{private:'x'}},false);await assert.rejects(p,/Solicitud no disponible/);
+});
+test('busy Mini App locks selectable inputs without disabling their form values and restores them after failure',async()=>{
+ const start=app.indexOf('let busy=false;const action='),end=app.indexOf("$('accept').onclick",start);
+ const original={inert:true,disabled:false},choice={inert:false,disabled:false};let error;
+ const sandbox={document:{querySelectorAll:s=>s.startsWith('select')?[original,choice]:[]},status:m=>error=m,$:()=>({hidden:false})};
+ runInNewContext(app.slice(start,end)+'\nthis.action=action;',sandbox);
+ await sandbox.action(async()=>{assert.equal(choice.inert,true);assert.equal(choice.disabled,false);throw Error('Prueba');})();
+ assert.equal(error,'Prueba');assert.equal(original.inert,true);assert.equal(choice.inert,false);
 });

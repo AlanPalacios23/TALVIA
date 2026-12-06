@@ -55,3 +55,5 @@ html{scroll-padding-top:calc(112px + env(safe-area-inset-top,0px))}input,textare
 @media(prefers-reduced-motion:reduce){nav,.profile-fieldset,.simple-detail{transition:none!important}}
 /* Keep dense role workspaces readable; primary metrics first, secondary content on demand. */
 #pipeline-matching{font-size:13px;margin:8px 0}#pipeline-list .review-card h3,#dossier-docs .review-card h4,#dossier-shares .review-card h4{overflow-wrap:anywhere;margin:0 0 8px}#pipeline-list .review-card p{margin:4px 0}#pipeline-detail{scroll-margin-top:16px}#admin-mfa-code{font-variant-numeric:tabular-nums;letter-spacing:.16em}#company-history:empty,#pipeline-detail:empty{display:none}
+/* Clear visual feedback without disabling form values during asynchronous actions. */
+select[inert],input[inert]{opacity:.65;cursor:wait}button:disabled{cursor:wait}#status{overflow-wrap:anywhere;line-height:1.5}#pipeline-list .review-card button{min-height:44px}#external-results .external-job button{min-height:44px}
