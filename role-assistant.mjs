@@ -36,7 +36,8 @@ export async function roleAssistant(role,text,{settings=aiSettings(),fetcher=fet
    for(let attempt=0;attempt<2;attempt++){
     signal?.throwIfAborted();
     const messages=conversationMessages(role,text,history,attempt>0);
-    messages[0].content+=' Responde en texto natural, máximo 450 caracteres y dos o tres frases. No incluyas contactos, enlaces, identificadores, comandos ni datos sensibles.'+(attempt?' Reformula desde cero con menos de 300 caracteres; evita repetir y cumple todas las restricciones.':'');
+    const expanded=/(?:mas detalles|explica(?:me)? mas|amplia(?:me)?|paso a paso|un ejemplo)/i.test(text.normalize('NFD').replace(/[\u0300-\u036f]/g,''));
+    messages[0].content+=(expanded?' Responde en texto natural, máximo 600 caracteres y hasta cuatro frases concretas.':' Responde en texto natural, máximo 450 caracteres y dos o tres frases.')+' No incluyas contactos, enlaces, identificadores, comandos ni datos sensibles.'+(attempt?' Reformula desde cero con menos de 300 caracteres; evita repetir y cumple todas las restricciones.':'');
     const raw=await groqChat(messages,{settings:cloudSettings??groqSettings(),fetcher,signal});
     const answer=safeCoaching(raw);
     if(raw.trim().length>650){reason='Respuesta Groq demasiado larga';continue;}

@@ -57,3 +57,11 @@ test('profile progress distinguishes saved fields from unsaved CV or manual edit
  sandbox.dirty.add('profile');sandbox.progress();assert.equal(nodes['progress-label'].textContent,'100% · borrador');
  sandbox.dirty.clear();sandbox.progress();assert.equal(nodes['progress-label'].textContent,'50%');
 });
+test('external search defaults are bounded and local; using preferences does not submit a search',()=>{
+ const start=app.indexOf('function externalSearchDefaults('),end=app.indexOf('async function externalHistory()',start);
+ assert.ok(start>=0&&end>start);const sandbox={};runInNewContext(app.slice(start,end)+'\nthis.defaults=externalSearchDefaults;',sandbox);
+ assert.equal(JSON.stringify(sandbox.defaults({terms:' Python, SQL ',city:' Jalisco '})),JSON.stringify({keywords:'Python',location:'Jalisco'}));
+ assert.equal(sandbox.defaults({terms:'SQL',city:''}),null);assert.equal(sandbox.defaults({terms:'x'.repeat(101),city:'Tala'}),null);
+ const handler=app.slice(app.indexOf("$('external-use-preferences').onclick="),app.indexOf("$('external-form').onsubmit="));
+ assert.doesNotMatch(handler,/await api\(|\.submit\(/);assert.match(handler,/Revisa los datos y pulsa Buscar vacantes/);
+});

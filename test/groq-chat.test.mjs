@@ -62,3 +62,7 @@ test('cloud inference never dispatches a request already cancelled by its owner'
  await assert.rejects(groqChat(messages,{settings,signal:c.signal,fetcher:async()=>{calls++;return new Response(JSON.stringify(reply));}}),{name:'AbortError'});
  assert.equal(calls,0);
 });
+test('explicit requests for examples allow a more detailed but bounded cloud response',async()=>{
+ const answer=await roleAssistant('candidate','Explícame paso a paso con un ejemplo',{settings:local,cloud:true,cloudOnly:true,cloudSettings:settings,fetcher:async(_,o)=>{assert.match(JSON.parse(o.body).messages[0].content,/máximo 600 caracteres/);return new Response(JSON.stringify(reply));}});
+ assert.equal(answer,'Destaca tus proyectos de SQL.');
+});
