@@ -23,7 +23,7 @@ export function conversationMessages(role,text,recent=[],retry=false){
 function normalizedWords(t){return t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().match(/[a-z0-9]+/g)||[];}
 function triples(words){return new Set(words.slice(0,-2).map((_,i)=>words.slice(i,i+3).join(' ')));}
 export function repeatsAnswer(answer,recent){
- const a=normalizedWords(answer);if(a.length<8)return false;
+ const a=normalizedWords(answer);if(a.length<8)return a.length>=4&&answer.trim().length>=25&&recent.some(t=>normalizedWords(t.answer).join(' ')===a.join(' '));
  const grams=triples(a);
  return recent.some(t=>{const b=normalizedWords(t.answer);if(b.length<8)return false;const old=triples(b);let shared=0;for(const g of grams)if(old.has(g))shared++;return shared/Math.min(grams.size,old.size)>=0.75&&Math.min(a.length,b.length)/Math.max(a.length,b.length)>=0.65;});
 }

@@ -25,3 +25,8 @@ test('conversation reproduces CV coaching sequence and retains specialization an
  await assert.rejects(roleAssistant('candidate',query,{settings,recent,fetcher:async()=>({ok:true,json:async()=>({message:{content:repeated}})})}),/Respuesta repetida/);
 });
 test('conversation history is bounded and excludes unsafe data',()=>{const history=Array.from({length:6},(_,i)=>({query:'Consulta profesional '+i,answer:'Consejo '+i}));history[5].query='correo@ejemplo.com';const messages=conversationMessages('candidate','¿Qué sigue?',history);assert.ok(messages.length<=10);assert.doesNotMatch(JSON.stringify(messages),/ejemplo.com/);assert.equal(messages.at(-1).content,'¿Qué sigue?');});
+test('short repeated coaching is detected without blocking ordinary acknowledgments',()=>{
+ assert.equal(repeatsAnswer('Destaca tus proyectos de SQL.',[{answer:'¡Destaca tus proyectos de SQL!'}]),true);
+ assert.equal(repeatsAnswer('De acuerdo.',[{answer:'De acuerdo.'}]),false);
+ assert.equal(repeatsAnswer('Destaca tus proyectos de Python.',[{answer:'Destaca tus proyectos de SQL.'}]),false);
+});

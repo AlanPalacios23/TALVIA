@@ -33,3 +33,8 @@ test('Mini App cancels pending video reads and releases media on navigation',asy
  runInNewContext("let pageEpoch=0,me={accountVersion:'g'},tg={initData:'fixture'};\n"+app.slice(start,end)+"\nthis.play=playPresentation;this.clear=clearAllMedia;",sandbox);
  const running=sandbox.play('video',root);sandbox.clear();assert.equal(signal.aborted,true);resolveFetch({ok:true,headers:{get:()=> 'video/mp4'},blob:async()=>({size:100})});await running;assert.equal(created,0);assert.equal(revoked,0);
 });
+test('Mini App handles malformed API envelopes without rendering them or leaking technical errors',async()=>{
+ const {sandbox:s,reply}=apiHarness();
+ for(const data of [null,[],true,'unexpected']){const p=s.api('me');reply(data);await assert.rejects(p,/Respuesta no disponible/);}
+ const p=s.api('me');reply(null,false);await assert.rejects(p,/Respuesta no disponible/);
+});

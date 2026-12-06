@@ -28,3 +28,7 @@ test('generated TALVIA header is recognized without treating an unlabeled generi
  assert.deepEqual(suggestCvLocally('TALVIA | PERFIL PROFESIONAL\nCandidato ficticio\nDesarrollo de software\nEducación\nIngeniería'),{name:'Candidato ficticio',headline:'Desarrollo de software',education:'Ingeniería'});
  assert.deepEqual(suggestCvLocally('Currículum\nDesarrollo de software\nEducación\nIngeniería'),{education:'Ingeniería'});
 });
+test('local CV recognizes bullet-prefixed headings and full-width separators without mixing fields',()=>{
+ const text='• Nombre completo： Candidato ficticio\n- Educación: Ingeniería\n● Habilidades técnicas： SQL\n• Idiomas\nInglés B2\n• Contacto\n- candidato@example.com\n• Referencias\n- Supervisor directo\n- tercero@example.com';
+ assert.deepEqual(suggestCvLocally(text),{name:'Candidato ficticio',education:'Ingeniería',skills:'SQL',contact:'candidato@example.com',languages:'Inglés B2',references:'Supervisor directo'});
+});

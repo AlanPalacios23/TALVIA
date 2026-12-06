@@ -40,7 +40,7 @@ export function suggestCvLocally(text){
  if(lines[0]==='TALVIA | PERFIL PROFESIONAL'&&lines.length>=4&&lines[1].length<=120&&lines[2].length<=160&&!sensitive.test(lines[1]+' '+lines[2])&&!contactLike.test(lines[1]+' '+lines[2])&&headings.some(([,p])=>p.test(lines[3].normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()))){fields.name.push(lines[1]);fields.headline.push(lines[2]);lines.splice(0,3);}
  for(const line of lines){
   if(/^(?:TALVIA \| PERFIL PROFESIONAL|Datos declarados \| Piloto TALVIA)/i.test(line))continue;
-  const [head,...rest]=line.split(':');const norm=head.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  const unbulleted=line.replace(/^(?:[•●▪◦‣*]|[-–—])\s+/u,'');const [head,...rest]=unbulleted.split(/[:：]/u);const norm=head.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
   const match=headings.find(([,pattern])=>pattern.test(norm));let value=line;
   if(match){
    // A reference's phone/email is not the candidate's contact.
@@ -48,6 +48,7 @@ export function suggestCvLocally(text){
    field=match[0];referenceBlock=field==='references';value=rest.join(':').trim();if(!value)continue;
   }
   if(!field||sensitive.test(value))continue;
+  if(!match&&['contact','references'].includes(field))value=unbulleted;
   if(field==='contact'){
    if(!contactValue.test(value))continue;
   }else if(field==='references'){

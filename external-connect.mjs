@@ -6,10 +6,11 @@ import {openExternalApplications} from './external-applications.mjs';
 import {monthlySalary} from './agent.mjs';
 export function externalSources(env=process.env){return [...(joobleAvailable(env)?[{provider:'Jooble',board:''}]:[]),...atsSources(env)];}
 const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function containsTerm(value,term){const hay=norm(value),needle=norm(term).trim();if(!needle)return false;let start=0;while(start<=hay.length){const at=hay.indexOf(needle,start);if(at<0)return false;const end=at+needle.length;if((at===0||!/[\p{L}\p{N}_]/u.test(hay[at-1]))&&(end===hay.length||!/[\p{L}\p{N}_]/u.test(hay[end])))return true;start=at+1;}return false;}
 export function recommendExternal(items,prefs={}){
- const terms=String(prefs.terms||'').split(',').map(s=>s.trim()).filter(Boolean);
+ const terms=[...new Map(String(prefs.terms||'').split(',').map(s=>s.trim()).filter(Boolean).map(s=>[norm(s),s])).values()];
  return items.map((j,i)=>{
-  const matches=terms.filter(t=>norm(j.title+' '+j.snippet).includes(norm(t)));
+  const matches=terms.filter(t=>containsTerm([j.title,j.snippet].filter(Boolean).join(' '),t));
   const notes=[];
   if(matches.length)notes.push('Intereses mencionados: '+matches.join(', '));
   if(prefs.city)notes.push(norm(j.location).includes(norm(prefs.city))?'Ubicación indicada coincide':'Ubicación por revisar');

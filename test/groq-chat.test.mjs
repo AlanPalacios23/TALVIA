@@ -49,3 +49,10 @@ test('cloud conversation works with Ollama disabled and never contacts local mot
  assert.equal(calls,2);
  await assert.rejects(roleAssistant('candidate','Quiero aprender SQL',{settings:options.settings,fetcher:async()=>{assert.fail('local engine must not be called');}}),/Consulta no disponible/);
 });
+test('network interruption during a cloud response is unavailable, but malformed JSON is not retried as an outage',async()=>{
+ const interrupted=()=>new Response(new ReadableStream({start(c){c.error(new TypeError('network interrupted'));}}));
+ await assert.rejects(groqChat(messages,{settings,fetcher:async()=>interrupted()}),/Groq temporalmente/);
+ await assert.rejects(groqChat(messages,{settings,fetcher:async()=>new Response('{invalid')}),SyntaxError);
+ const controller=new AbortController();controller.abort();
+ await assert.rejects(groqChat(messages,{settings,signal:controller.signal,fetcher:async()=>interrupted()}),{name:'AbortError'});
+});

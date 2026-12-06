@@ -40,3 +40,9 @@ test('Telegram external search is explicit, cancelable and shares durable candid
   assert.doesNotMatch(JSON.stringify(messages),/privado@example.com/);
  }finally{s?.db.close();for(const [k,v] of Object.entries(old)){if(v===undefined)delete process.env[k];else process.env[k]=v;}rmSync(dir,{recursive:true,force:true});}
 });
+test('recommendations avoid substring false positives and duplicate declared interests',()=>{
+ const result=recommendExternal([{title:'JavaScript',snippet:''},{title:'Java y SQL',snippet:''}],{terms:'Java, java, JAVA, SQL'});
+ assert.equal(result[0].title,'Java y SQL');
+ assert.equal(result[0].preferenceNotes[0],'Intereses mencionados: JAVA, SQL');
+ assert.deepEqual(result[1].preferenceNotes,[]);
+});
