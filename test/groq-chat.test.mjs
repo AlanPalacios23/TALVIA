@@ -66,3 +66,6 @@ test('explicit requests for examples allow a more detailed but bounded cloud res
  const answer=await roleAssistant('candidate','Explícame paso a paso con un ejemplo',{settings:local,cloud:true,cloudOnly:true,cloudSettings:settings,fetcher:async(_,o)=>{assert.match(JSON.parse(o.body).messages[0].content,/máximo 600 caracteres/);return new Response(JSON.stringify(reply));}});
  assert.equal(answer,'Destaca tus proyectos de SQL.');
 });
+test('cancelled provider response is discarded even when transport resolves with HTTP error',async()=>{
+ const c=new AbortController();await assert.rejects(groqChat(messages,{settings,signal:c.signal,fetcher:async()=>{c.abort();return new Response('',{status:429});}}),{name:'AbortError'});
+});

@@ -25,7 +25,7 @@ const headings=[
  ['availability',/^(?:disponibilidad(?: para comenzar| laboral| inmediata)?|availability|start date)$/],
  ['certifications',/^(?:certificaciones(?: declaradas)?|certificados|certifications|licenses and certifications|cursos y certificaciones)$/],
  ['references',/^(?:referencias(?: profesionales| laborales)?|references)$/],
- ['',/^(?:perfil(?: profesional)?|resumen(?: profesional)?|objetivo(?: profesional)?|datos personales|cursos|proyectos|projects|intereses|hobbies|summary|address|domicilio|direccion|curp|rfc|ine|estado civil|fecha de nacimiento|nacionalidad)$/]
+ ['',/^(?:perfil(?: profesional)?|resumen(?: profesional)?|objetivo(?: profesional)?|datos personales|cursos|proyectos|projects|intereses|hobbies|summary|professional summary|career objective|personal details|personal information|additional information|datos adicionales|informacion personal|address|domicilio|direccion|curp|rfc|ine|estado civil|fecha de nacimiento|nacionalidad|date of birth|birth date|marital status|nationality|religion|social security number)$/]
 ];
 const sensitive=/\b(?:curp|rfc|ine|domicilio|direcci[oó]n|password|contrase[nñ]a|estado civil|religi[oó]n|embarazo|orientaci[oó]n sexual|fecha de nacimiento|nacionalidad|n[uú]mero de seguridad social)\b/i;
 const contactLike=/@|https?:\/\/|www\.|\b\d{7,}\b|(?:\+?\d[\s().-]*){10,}|\b(?:tel[eé]fono|correo|email)\b/i;

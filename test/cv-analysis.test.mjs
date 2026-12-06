@@ -42,3 +42,6 @@ test('CV preserves original punctuation within extracted professional evidence',
 test('explicit project sections retain candidate evidence without representing it as employment',()=>{
  assert.deepEqual(suggestCvLocally('Experiencia laboral: Técnico ficticio\nProyectos personales\nAPI de inventario\nCorreo: tercero@example.com\nHabilidades: SQL'),{experience:'Técnico ficticio\nProyecto declarado: API de inventario',skills:'SQL'});
 });
+test('ignored bilingual personal and summary headings terminate previous professional sections',()=>{
+ assert.deepEqual(suggestCvLocally('Skills: SQL\nPersonal details\nPrivate street fixture\nDate of birth: fictitious\nProfessional summary\nUnclassified text\nEducation: Engineering\nMarital status: fictitious\nLanguages: English'),{skills:'SQL',education:'Engineering',languages:'English'});
+});

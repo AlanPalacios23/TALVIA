@@ -2,7 +2,8 @@
 export function createConversationRuntime({clock=Date.now,cooldownMs=30000}={}){
  let task=null,blockedUntil=0;
  return {
- available(){return !task&&clock()>=blockedUntil;},
+ state(){const now=clock();return task?{status:'busy'}:now<blockedUntil?{status:'cooldown',retryMs:blockedUntil-now}:{status:'ready'};},
+ available(){return this.state().status==='ready';},
  cancel(id){if(task&&task.id===String(id))task.controller.abort();},
  start(id,work,{eligible=()=>true,onError=async()=>{}}={}){
   if(!this.available())return null;

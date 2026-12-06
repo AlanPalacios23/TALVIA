@@ -14,3 +14,9 @@ test('canceled failures release the runtime without a cooldown',async()=>{
  runtime.cancel(1);release();await first;
  assert.equal(errors,0);assert.equal(runtime.available(),true);
 });
+test('runtime distinguishes active work, cooldown and recovery',async()=>{
+ let now=1000,release;const r=createConversationRuntime({clock:()=>now,cooldownMs:30000});
+ assert.deepEqual(r.state(),{status:'ready'});const p=r.start(42,async()=>{await new Promise(done=>release=done);throw Error('offline');});
+ assert.deepEqual(r.state(),{status:'busy'});release();await p;
+ assert.deepEqual(r.state(),{status:'cooldown',retryMs:30000});now+=17000;assert.deepEqual(r.state(),{status:'cooldown',retryMs:13000});now+=13000;assert.deepEqual(r.state(),{status:'ready'});
+});

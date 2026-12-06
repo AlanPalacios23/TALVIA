@@ -76,3 +76,17 @@ test('provider 429 opens bounded cooldown without consuming further daily quota;
  now+=120000;await search(q('Java'));assert.equal(calls,3);
  }finally{db.close();}
 });
+test('Jooble cooldown survives adapter recreation and preserves quota',async()=>{
+ const db=new DatabaseSync(':memory:');let now=Date.parse('2026-12-06T12:00:00Z'),calls=0;
+ try{const opts={env,clock:()=>now,fetcher:async()=>{calls++;return calls===1?new Response('',{status:429,headers:{'retry-after':'120'}}):new Response('{"jobs":[]}');}};
+ const q={keywords:'SQL',location:'Tala'};await assert.rejects(openExternalSearch(db,opts)(q),/Cuota de Jooble/);
+ const second=openExternalSearch(db,opts);await assert.rejects(second(q),/Cuota de Jooble/);assert.equal(calls,1);assert.equal(db.prepare('SELECT used FROM external_search_budget').get().used,1);
+ now+=120000;await second(q);assert.equal(calls,2);
+ }finally{db.close();}
+});
+test('vacancy cache lifetime begins after provider response',async()=>{
+ const db=new DatabaseSync(':memory:');let now=Date.parse('2026-12-06T12:00:00Z'),calls=0;
+ try{const search=openExternalSearch(db,{env,clock:()=>now,fetcher:async()=>{calls++;now+=7000;return new Response('{"jobs":[]}');}});
+ const q={keywords:'SQL',location:'Tala'};await search(q);now+=299000;await search(q);assert.equal(calls,1);now+=1000;await search(q);assert.equal(calls,2);
+ }finally{db.close();}
+});
