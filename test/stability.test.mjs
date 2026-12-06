@@ -11,7 +11,7 @@ const url='https://talvia.alan-palacios-dev.com';
 test('URL oficial normalizada',()=>assert.equal(appUrl(url+'/'),url));
 test('rechaza URL de ejemplo, HTTP, credenciales y ruta',()=>{for(const x of ['https://reclutamiento.example.com','http://talvia.alan-palacios-dev.com','https://u@talvia.alan-palacios-dev.com',url+'/otra',url+'?x=1'])assert.throws(()=>appUrl(x));});
 test('env local prevalece sobre valores PM2 antiguos',()=>{const d=mkdtempSync(join(tmpdir(),'talvia-env-'));try{const p=join(d,'.env');writeFileSync(p,'APP_URL='+url+'\nPILOT_IDS=123\n',{mode:0o600});const env={APP_URL:'https://reclutamiento.example.com',ADMIN_IDS:'9'};loadLocalEnv(p,env);assert.equal(env.APP_URL,url);assert.equal(env.PILOT_IDS,'123');assert.equal(env.ADMIN_IDS,undefined);}finally{rmSync(d,{recursive:true,force:true});}});
-test('flujo HTTP firmado, aislamiento, consentimiento y borrado', {timeout:20000},async()=>{
+test('flujo HTTP firmado, aislamiento, consentimiento y borrado', {timeout:45000},async()=>{
  const dir=mkdtempSync(join(tmpdir(),'talvia-api-'));const token='fake-integration-token';
  const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,BOT_TOKEN:token,PORT:'0',DATA_DIR:dir,PILOT_IDS:'11,22,44',ADMIN_IDS:'11',OPEN_REGISTRATION:'false'},stdio:['ignore','pipe','pipe']});
  try{
@@ -20,12 +20,12 @@ test('flujo HTTP firmado, aislamiento, consentimiento y borrado', {timeout:20000
  function sign(id){const p=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id,first_name:'Test'})});const data=[...p].sort().map(([k,v])=>k+'='+v).join('\n');p.set('hash',createHmac('sha256',createHmac('sha256','WebAppData').update(token).digest()).update(data).digest('hex'));return p.toString();}
  const sessions=new Map();
  async function req(path,id,method='GET',body,override={}){const s=sessions.get(id),k=path.split('/').at(-1);const r=await fetch(base+path,{method,headers:{'x-telegram-init-data':id?sign(id):'','content-type':'application/json',...(s?.accountVersion?{'x-talvia-account':s.accountVersion}:{}),...(s?.revisions&&k in s.revisions?{'x-talvia-revision':String(s.revisions[k])}:{}),...override},...(body?{body:JSON.stringify(body)}:{})});const j=await r.json();if(path==='/api/me'&&method==='GET'&&r.ok)sessions.set(id,j);return [r.status,j];}
- assert.equal((await req('/health'))[1].version,'1.0.0-rc.3');
+ const release=(await req('/health'))[1];assert.equal(release.version,'1.0.0-rc.4');assert.match(release.revision,/^[a-f0-9]{40}$/);
  assert.equal((await req('/ready'))[1].ready,true);
  const burst=Array.from({length:48},(_,i)=>i%4===0?'/api/me':i%4===1?'/health':i%4===2?'/ready':'/app.js');
  for(let wave=0;wave<12;wave++){const results=await Promise.all(burst.map(async path=>{const r=await fetch(base+path,{signal:AbortSignal.timeout(5000)});await r.arrayBuffer();return r.status;}));assert.deepEqual(results,burst.map(path=>path==='/api/me'?401:200));assert.equal((await req('/ready'))[1].ready,true);}
  for(const [path,name] of [['/','index.html'],['/app.js','app.js'],['/style.css','style.css']]){const r=await fetch(base+path,{signal:AbortSignal.timeout(5000)});assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');assert.equal(r.headers.get('x-content-type-options'),'nosniff');assert.deepEqual(Buffer.from(await r.arrayBuffer()),readFileSync(new URL('../public/'+name,import.meta.url)));}
- const load=await loadCheck({port:Number(port),waves:3,concurrency:6,intervalMs:100});assert.equal(load.ok,true);assert.equal(load.total,18);assert.equal(load.failed,0);
+ const load=await loadCheck({port:Number(port),waves:40,concurrency:16,intervalMs:100,expectedRelease:{version:release.version,revision:release.revision},maxP95Ms:1000});assert.equal(load.ok,true);assert.equal(load.total,640);assert.equal(load.failed,0);console.log('RC4 HTTP fixture: '+JSON.stringify(load));
  assert.equal((await req('/api/me'))[0],401);
  assert.equal((await req('/api/video'))[0],401);
  assert.equal((await req('/api/me',33))[0],403);

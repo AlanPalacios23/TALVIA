@@ -1,7 +1,15 @@
 import {realpathSync} from 'node:fs';
-export function recoveryPlan(list,root,{httpHealthy,dbReady,botAgeSeconds}){
+export function deploymentJournal(raw){
+ if(raw===null)return null;
+ if(typeof raw!=='string'||raw.length>4096)throw Error('Diario de actualización inválido');
+ const fields=new Map();for(const line of raw.trimEnd().split('\n')){const i=line.indexOf('=');if(i<1||fields.has(line.slice(0,i)))throw Error('Diario de actualización inválido');fields.set(line.slice(0,i),line.slice(i+1));}
+ const state=fields.get('state'),phase=fields.get('phase');if(!['running','failed','interrupted','completed'].includes(state)||!['preflight','stopping','backup','rehearsal','switching','starting','validation','complete'].includes(phase)||!['old','target'].every(k=>/^[a-f0-9]{40}$/.test(fields.get(k)||''))||state==='completed'&&phase!=='complete')throw Error('Diario de actualización inválido');
+ return {state,phase};
+}
+export function recoveryPlan(list,root,{httpHealthy,dbReady,botAgeSeconds,journal=null}){
  if(!Array.isArray(list)||list.length!==2||list.map(p=>p.name).sort().join(',')!=='talvia-bot,talvia-miniapp')throw Error('PM2 no es exclusivamente TALVIA');
  for(const p of list){if(realpathSync(p.pm2_env.pm_cwd)!==realpathSync(root))throw Error('Directorio PM2 incorrecto');if(!['online','errored','stopped'].includes(p.pm2_env.status))throw Error('Estado transitorio; revisión manual');}
+ if(journal&&journal.state!=='completed')return {action:null,reason:'Actualización no cerrada; revisar diario, revisión activa y respaldo antes de recuperar'};
  const bot=list.find(p=>p.name==='talvia-bot'),web=list.find(p=>p.name==='talvia-miniapp');
  if(list.some(p=>p.pm2_env.status==='stopped'))return {action:null,reason:'Mantenimiento o detención manual; no reiniciar'};
  if(web.pm2_env.status==='errored'&&!httpHealthy)return {action:'talvia-miniapp',reason:'Mini App en estado errored y health no disponible'};

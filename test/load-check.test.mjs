@@ -23,3 +23,12 @@ test('load diagnostic stops after an unhealthy wave or authorization regression'
   assert.equal(result.ok,false);assert.equal(result.total,3);assert.equal(calls,3);assert.ok(result.failed>0);
  }
 });
+test('load certification rejects same-version stale builds and enforces a configurable latency threshold',async()=>{
+ const expectedRelease={version:'1.0.0-rc.4',revision:'a'.repeat(40)};
+ const response=revision=>async url=>url.endsWith('/health')?Response.json({ok:true,version:expectedRelease.version,revision}):url.endsWith('/ready')?Response.json({ready:true,version:expectedRelease.version,revision}):Response.json({}, {status:401});
+ const stale=await loadCheck({waves:4,concurrency:3,expectedRelease,fetcher:response('b'.repeat(40)),wait:async()=>assert.fail('must stop')});
+ assert.equal(stale.ok,false);assert.equal(stale.failed,2);assert.equal(stale.total,3);
+ let now=0;const slow=await loadCheck({waves:1,concurrency:3,expectedRelease,maxP95Ms:1000,clock:()=>now+=1200,fetcher:response(expectedRelease.revision)});
+ assert.equal(slow.ok,false);assert.equal(slow.failed,0);assert.equal(slow.latencyPassed,false);
+ await assert.rejects(loadCheck({expectedRelease:{version:'x',revision:null}}),/Revisión esperada inválida/);
+});
