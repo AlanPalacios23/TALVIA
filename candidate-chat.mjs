@@ -63,7 +63,7 @@ export function openCandidateChat(db,store,jobs,agent,{clock=Date.now}={}){
   // Show all matches on the scanned page in bounded individual messages. A result number is valid only for this session.
   const result=items.slice(0,10);const remaining=items.length>10;const next=remaining?result.at(-1).id:page.next;
   save(id,u,{kind:'results',query,next,items:result.map(j=>({id:j.id,revision:j.revision,title:j.title,company:j.company}))});
-  if(!result.length)return send(id,next?'No encontré coincidencias en estas páginas. Escribe «más vacantes» para continuar.':'No encontré vacantes internas con esos criterios. Puedes cambiar tus preferencias con /preferencias.');
+  if(!result.length)return send(id,next?'No encontré coincidencias en estas páginas. Escribe «más vacantes» para continuar.':'No encontré vacantes internas con esos criterios. Para buscar en plataformas externas, escribe /empleo. Puedes cambiar tus preferencias con /preferencias.');
   await send(id,'Encontré estas oportunidades ficticias en TALVIA. Escribe «postular 1» (o el número correspondiente) para revisar el envío. No enviaré nada sin tu autorización. Si tienes video de presentación, puedes escribir «postular 1 con video».');
   for(const [i,j] of result.entries())await send(id,[(i+1)+'. '+j.title,j.company+' · '+j.city+' · '+j.modality,j.salary||'Salario no publicado',j.description.slice(0,1000),...j.reasons,...j.questions].filter(Boolean).join('\n').slice(0,3500));
   if(next)await send(id,'Escribe «más vacantes» para seguir buscando.');
