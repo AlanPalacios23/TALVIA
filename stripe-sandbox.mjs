@@ -1,6 +1,7 @@
 // Explicitly isolated Checkout certification. No recruitment database, production keys or webhooks.
 import {commercialPlans} from './commercial.mjs';
 import {readModelJson} from './model-response.mjs';
+import {verifyTestPayment} from './payment-test-verifier.mjs';
 const root='https://api.stripe.com/v1/checkout/sessions';
 const sessionPattern=/^cs_test_[A-Za-z0-9]{1,150}$/;
 const documentPattern=/^SIM-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -37,6 +38,13 @@ export function openStripeSandbox({key,fetcher=fetch}={}){
    return result;
   },
   check(session,plan,document){return retrieve(session,sandboxFixture(plan,document));},
+  async verifyEvent(session,plan,document,raw,header,secret,{clock=Date.now}={}){
+   const expected=sandboxFixture(plan,document);
+   const event=verifyTestPayment(raw,header,secret,{session,document,amount:expected.amount},{clock});
+   const remote=await retrieve(session,expected);
+   if(remote.status!=='complete'||remote.paymentStatus!=='paid'||remote.paymentId!==event.paymentId)invalid();
+   return Object.freeze({sandbox:true,verified:true,eventId:event.eventId,session:remote.session,paymentId:remote.paymentId,document,amount:remote.amount,currency:'MXN'});
+  },
   async expire(session,plan,document){
    const expected=sandboxFixture(plan,document),before=await retrieve(session,expected);
    if(before.status==='expired')return before;

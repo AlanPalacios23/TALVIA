@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHmac} from 'node:crypto';
 import {openStripeSandbox} from '../stripe-sandbox.mjs';
 const key='sk_test_fixture_notreal123456789'.replaceAll('_','').replace(/^sktest/,'sk_test_');
 const document='SIM-12345678-1234-1234-1234-123456789abc',session='cs_test_fixture123';
@@ -26,4 +27,14 @@ test('sandbox verifies ownership before expiration and cannot expire a completed
 test('sandbox never exposes provider error payload or follows redirects',async()=>{
  const api=openStripeSandbox({key,fetcher:async()=>Response.json({error:{message:key}},{status:401})});
  await assert.rejects(api.create('core',document),e=>e.message.includes('401')&&!e.message.includes(key));
+});
+test('sandbox verifies signed event against independently retrieved paid session',async()=>{
+ const secret='whsec_fixture_only_notreal123456789',clock=()=>1800000000000;
+ const event={id:'evt_fixture',object:'event',livemode:false,type:'checkout.session.completed',data:{object:{...fixture({status:'complete',payment_status:'paid',payment_intent:'pi_fixture',url:null})}}};
+ const raw=Buffer.from(JSON.stringify(event)),t=clock()/1000,header='t='+t+',v1='+createHmac('sha256',secret).update(t+'.').update(raw).digest('hex');
+ let calls=0;const api=openStripeSandbox({key,fetcher:async()=>{calls++;return Response.json(fixture({status:'complete',payment_status:'paid',payment_intent:'pi_fixture',url:null}));}});
+ assert.equal((await api.verifyEvent(session,'core',document,raw,header,secret,{clock})).verified,true);
+ await assert.rejects(api.verifyEvent(session,'core',document,raw,header+'x',secret,{clock}));assert.equal(calls,1);
+ const mismatch=openStripeSandbox({key,fetcher:async()=>Response.json(fixture({status:'complete',payment_status:'paid',payment_intent:'pi_other',url:null}))});
+ await assert.rejects(mismatch.verifyEvent(session,'core',document,raw,header,secret,{clock}),/no verificable/);
 });
