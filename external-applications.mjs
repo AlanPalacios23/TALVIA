@@ -5,7 +5,7 @@ import {applicationFit,prioritizeSkills} from './application-fit.mjs';
 import {atsJobIdentity} from './ats-connect.mjs';
 
 const statuses=new Set(['prepared','sent_declared','interview_declared','closed']);
-export function openExternalApplications(store,{clock=Date.now}={}){
+export function openExternalApplications(store,{clock=Date.now,sourceAllowed=()=>true}={}){
  const db=store.db,offers=new Map();
  db.exec("CREATE TABLE IF NOT EXISTS external_applications(ref TEXT PRIMARY KEY,owner TEXT NOT NULL,generation TEXT NOT NULL,job_id TEXT NOT NULL,job_json TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN('prepared','sent_declared','interview_declared','closed')),revision TEXT NOT NULL,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL,UNIQUE(owner,generation,job_id)); CREATE TRIGGER IF NOT EXISTS talvia_delete_external_applications AFTER DELETE ON users BEGIN DELETE FROM external_applications WHERE owner=OLD.id; END;");
  function account(id,g){const u=store.get(id);return u&&u.generation===g&&u.consent===PRIVACY_VERSION&&isPilot(id)&&roleFor(id,u)==='candidate'?u:null;}
@@ -23,12 +23,12 @@ export function openExternalApplications(store,{clock=Date.now}={}){
  function get(id,g,ref){if(!account(id,g))return null;const r=db.prepare('SELECT * FROM external_applications WHERE owner=? AND generation=? AND ref=?').get(String(id),g,ref);return r?publicRow(r):null;}
  function remember(id,g,jobs){
   const u=account(id,g);if(!u)return [];
-  const now=clock();for(const [k,v] of offers)if(v.until<=now)offers.delete(k);
-  return jobs.slice(0,15).flatMap(j=>{const job=cleanJob(j);if(!job)return [];while(offers.size>=500)offers.delete(offers.keys().next().value);const token=randomUUID();offers.set(token,{id:String(id),g,job,until:now+15*60000});return [{...j,offerToken:token,fit:applicationFit(job,u.profile)}];});
+  const now=clock(),seen=new Set();for(const [k,v] of offers)if(v.until<=now)offers.delete(k);
+  return jobs.slice(0,15).flatMap(j=>{const job=cleanJob(j);if(!job||seen.has(job.id))return [];seen.add(job.id);while(offers.size>=500)offers.delete(offers.keys().next().value);const token=randomUUID();offers.set(token,{id:String(id),g,job,until:now+15*60000});return [{...j,offerToken:token,fit:applicationFit(job,u.profile)}];});
  }
  function prepare(id,g,token,confirm){
   if(confirm!==true)return null;
-  const o=offers.get(token);if(!o||o.id!==String(id)||o.g!==g||o.until<=clock())return null;
+  const o=offers.get(token);if(!o||o.id!==String(id)||o.g!==g||o.until<=clock()||!sourceAllowed(o.job.provider,o.job.board||''))return null;
   db.exec('BEGIN IMMEDIATE');try{
    const u=account(id,g);if(!u||!u.profile.name?.trim()||!u.profile.headline?.trim()){db.exec('ROLLBACK');return null;}
    const existing=db.prepare('SELECT * FROM external_applications WHERE owner=? AND generation=? AND job_id=?').get(String(id),g,o.job.id);
