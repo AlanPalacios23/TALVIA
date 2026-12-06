@@ -28,16 +28,18 @@ export function openExternalChat(connect,agent,{clock=Date.now}={}){
   if(cmd.type==='detail'){const ref=state?.kind==='history'&&state.refs[cmd.index],draft=ref&&connect.applications.draft(id,g,ref);if(!draft){await send(id,'Consulta primero «mis postulaciones externas».');return true;}await send(id,[draft.job.title,labels[draft.status],draft.message,'Abre la oferta original: '+draft.job.url,'Edita tu CV y registra el seguimiento en Empleo de la Mini App.'].join('\n\n').slice(0,3900));return true;}
   if(cmd.type==='prepare'){const token=state?.kind==='results'&&state.tokens[cmd.index];if(!token){await send(id,'Busca primero vacantes externas; los números de resultados caducan.');return true;}const row=connect.applications.prepare(id,g,token,true);if(!row){await send(id,'No se preparó la candidatura. Guarda nombre y puesto o repite la búsqueda.');return true;}await send(id,'Candidatura preparada: '+row.job.title+'. No se ha enviado nada a la empresa. Abre Empleo en TALVIA para revisar el mensaje y el CV adaptado.');return true;}
   if(cmd.type==='confirm'){
+   if(state?.kind==='searching'){await send(id,'Ya hay una búsqueda en curso.');return true;}
    if(state?.kind!=='preview'){await send(id,'No hay una búsqueda pendiente. Escribe /empleo para comenzar.');return true;}
-   clear(id);
+   const pending={...state,kind:'searching'};states.set(String(id),pending);
+   const stillPending=()=>current(id,g)===pending&&!!connect.account(id,g);
    try{
     const found=await connect.search(id,g,{...state.query,...state.source,confirm:true});
-    if(!connect.account(id,g))return true;
+    if(!stillPending())return true;
     const rows=found.items.slice(0,5);save(id,g,{kind:'results',tokens:rows.map(r=>r.offerToken)});
     if(!rows.length){await send(id,'No encontré ofertas en esta consulta. Prueba otra ubicación o puesto, o cambia la fuente en la Mini App.');return true;}
     const blocks=rows.map((j,i)=>[(i+1)+'. '+j.title,[j.company,j.location,j.provider].filter(Boolean).join(' · '),j.salary||'Salario no publicado',j.fit?.matched?.length?'Coincidencias: '+j.fit.matched.join(', '):'',...(j.preferenceNotes||[]),j.url].filter(Boolean).join('\n'));
     let page='';for(const block of blocks){if(page&&page.length+block.length+2>3400){await send(id,page);page='';}page+=(page?'\n\n':'')+block;}if(page)await send(id,page+'\n\nEscribe «preparar externa 1» para crear un borrador privado, sin enviarlo.');return true;
-   }catch{await send(id,'La fuente externa no está disponible o alcanzó su límite. Intenta de nuevo más tarde.');return true;}
+   }catch{if(stillPending()){states.set(String(id),state);await send(id,'La fuente externa no está disponible o alcanzó su límite. Cuando esté disponible, escribe /confirmar_busqueda para reintentar la misma consulta o /cancelar.');}return true;}
   }
   clear(id);
   const sources=connect.sources();if(!sources.length){await send(id,'Las fuentes externas aún no están habilitadas.');return true;}

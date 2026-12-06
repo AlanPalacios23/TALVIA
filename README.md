@@ -1,7 +1,7 @@
-# TALVIA IA — 1.0.0-rc.2 (candidata técnica)
+# TALVIA IA — 1.0.0-rc.3 (candidata técnica)
 Conectamos talento. Transformamos futuros. Bot y Mini App para Telegram; Node.js, SQLite y PM2. GroqCloud opcional con autorización explícita, y fuentes de empleo externas configurables. Solo datos ficticios en el piloto. No se declara lista para producción comercial.
 
-**Estado vigente:** [criterios de certificación 1.0](docs/RELEASE-100-RC2.md). Los apartados de versiones anteriores se conservan como historial y no sustituyen esta guía.
+**Estado vigente:** [criterios de certificación 1.0](docs/RELEASE-100-RC3.md). Los apartados de versiones anteriores se conservan como historial y no sustituyen esta guía.
 
 ## Inicio en Kali
 1. Usar Node.js >=22.13 (SQLite integrado experimental en Node 22). Crear bot con @BotFather, /newbot. Guardar token únicamente en `.env`.

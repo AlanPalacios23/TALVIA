@@ -47,3 +47,23 @@ test('recommendations avoid substring false positives and duplicate declared int
  assert.equal(result[0].preferenceNotes[0],'Intereses mencionados: JAVA, SQL');
  assert.deepEqual(result[1].preferenceNotes,[]);
 });
+test('failed external search preserves its original consent window and supports explicit retry',async()=>{
+ let now=1000,calls=0,active=true;const messages=[];
+ const connect={account:()=>active,sources:()=>[{provider:'Jooble',board:''}],search:async()=>{calls++;if(calls===1)throw Error('offline');return {items:[]};}};
+ const chat=openExternalChat(connect,{preferences:()=>({terms:'SQL',city:'Tala'})},{clock:()=>now}),send=async(_,m)=>messages.push(m);
+ await chat.handle(1,'g','/empleo',send);await chat.handle(1,'g','/confirmar_busqueda',send);
+ assert.match(messages.at(-1),/reintentar la misma consulta/);assert.equal(calls,1);
+ await chat.handle(1,'g','/confirmar_busqueda',send);assert.equal(calls,2);assert.match(messages.at(-1),/No encontré ofertas/);
+ connect.search=async()=>{calls++;throw Error('offline');};await chat.handle(1,'g','/empleo',send);now+=14*60000;await chat.handle(1,'g','/confirmar_busqueda',send);
+ now+=2*60000;await chat.handle(1,'g','/confirmar_busqueda',send);assert.equal(calls,3);assert.match(messages.at(-1),/No hay una búsqueda pendiente/);
+});
+test('cancelled or superseded external search never publishes stale results or restores old consent',async()=>{
+ let resolve,reject;const messages=[];
+ const connect={account:()=>true,sources:()=>[{provider:'Jooble',board:''}],search:()=>new Promise((a,b)=>{resolve=a;reject=b;})};
+ const chat=openExternalChat(connect,{preferences:()=>({terms:'SQL',city:'Tala'})}),send=async(_,m)=>messages.push(m);
+ await chat.handle(1,'g','/empleo',send);let p=chat.handle(1,'g','/confirmar_busqueda',send);
+ chat.clear(1);let n=messages.length;resolve({items:[{title:'Obsoleto',offerToken:'old'}]});await p;assert.equal(messages.length,n);
+ await chat.handle(1,'g','/empleo',send);p=chat.handle(1,'g','/confirmar_busqueda',send);
+ await chat.handle(1,'g','/empleo Python | Jalisco',send);n=messages.length;reject(Error('late'));await p;assert.equal(messages.length,n);
+ p=chat.handle(1,'g','/confirmar_busqueda',send);resolve({items:[]});await p;assert.match(messages.at(-1),/No encontré ofertas/);
+});
