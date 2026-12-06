@@ -23,6 +23,8 @@ test('external alerts require separate opt-in, establish baseline, deduplicate, 
   alerts.clear(1);await alerts.handle(1,g,'/alertas_empleo confirmar',send);assert.equal(await alerts.tick(),false);
   await alerts.handle(1,g,'/alertas_empleo activar',send);await alerts.handle(1,g,'/alertas_empleo confirmar',send);
   assert.equal(await alerts.tick(),true);assert.equal(calls,1);assert.equal(notices.due(now).length,0);assert.equal(await alerts.tick(),false);
+  const first=s.db.prepare('SELECT next_at,seen FROM external_alerts').get();await alerts.handle(1,g,'/alertas_empleo activar',send);await alerts.handle(1,g,'/alertas_empleo confirmar',send);assert.deepEqual(s.db.prepare('SELECT next_at,seen FROM external_alerts').get(),first);
+  await alerts.handle(1,g,'/alertas_empleo desactivar',send);await alerts.handle(1,g,'/alertas_empleo activar',send);await alerts.handle(1,g,'/alertas_empleo confirmar',send);assert.deepEqual(s.db.prepare('SELECT next_at,seen FROM external_alerts').get(),first);assert.equal(await alerts.tick(),false);
   s.db.close();s=null;setup();now+=day;ids=['123','456'];assert.equal(await alerts.tick(),true);assert.equal(calls,2);const row=notices.due(now)[0];assert.equal(row.kind,'external_vacancies');assert.ok(notices.deliverable(row));notices.done(row.id);
   now+=day;assert.equal(await alerts.tick(),true);assert.equal(notices.due(now).length,0);assert.equal(calls,3);
   assert.ok(agent.save(1,g,{...prefs,city:'Tala'}));assert.equal(s.db.prepare('SELECT active FROM external_alerts').get().active,0);now+=day;assert.equal(await alerts.tick(),false);
