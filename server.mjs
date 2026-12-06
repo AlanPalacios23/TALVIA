@@ -11,9 +11,9 @@ import {readFile} from 'node:fs/promises';
 import {verifyInitData,isAdmin,isPilot,registrationOpen,cleanProfile,cleanCompany,PRIVACY_VERSION} from './core.mjs';
 import {CLOUD_NOTICE_VERSION,cloudPrivacyText} from './cloud-consent.mjs';
 import {openStore} from './store.mjs';
-import {joobleAvailable,openExternalSearch,cleanExternalQuery} from './external-jobs.mjs';
-import {openExternalApplications} from './external-applications.mjs';
-import {atsSources,openAtsSearch,atsQuestions,questionDrafts,commonApplicationQuestions} from './ats-connect.mjs';
+import {cleanExternalQuery} from './external-jobs.mjs';
+import {openExternalConnect} from './external-connect.mjs';
+import {atsQuestions,questionDrafts,commonApplicationQuestions} from './ats-connect.mjs';
 import {applicationAdvice,applicationPdf,openApplyAdviceBudget} from './application-fit.mjs';
 import {createLimiter} from './limits.mjs';
 import {metrics,botHealth,resourceMonitor} from './observability.mjs';
@@ -27,8 +27,7 @@ const token=process.env.BOT_TOKEN;if(!token)throw Error('Falta BOT_TOKEN');
 const store=openStore(),jobs=openJobs(store.db),agent=openAgent(store.db,jobs),presentation=openPresentation(store.db),notifications=openNotifications(store.db),take=createLimiter(),stats=metrics();const newRegistrationQuota=createLimiter({limit:30,windowMs:60000,maxKeys:1});
 const files=new Map([['/',['index.html','text/html']],['/app.js',['app.js','text/javascript']],['/voice-vad.mjs',['voice-vad.mjs','text/javascript']],['/voice-events.mjs',['voice-events.mjs','text/javascript']],['/style.css',['style.css','text/css']]]);
 const assets=new Map();for(const [route,[name,type]] of files){const content=await readFile(new URL('./public/'+name,import.meta.url));if(content.length===0||content.length>1024*1024)throw Error('Recurso estático inválido');assets.set(route,{content,type});}
-const searchExternal=openExternalSearch(store.db),externalApply=openExternalApplications(store),searchAts=openAtsSearch();
-function externalSources(){return [...(joobleAvailable()?[{provider:'Jooble',board:''}]:[]),...atsSources()];}
+const connect=openExternalConnect(store,agent),externalApply=connect.applications,externalSources=connect.sources;
 let questionsActive=0;
 const reserveApplyAdvice=openApplyAdviceBudget(store.db);let applyAdviceActive=0;
 const mfa=openAdminMfa(store.db,{eligible:(id,g)=>{const u=store.get(id);return !!(u&&u.generation===g&&u.consent===PRIVACY_VERSION&&isPilot(id)&&roleFor(id,u)==='admin');}});
@@ -85,7 +84,7 @@ const server=http.createServer({headersTimeout:10000,requestTimeout:15000,keepAl
  if(!consented)return reply(res,403,{error:'Acepta el aviso de privacidad primero'});
  if(!['GET','HEAD'].includes(req.method)&&req.headers['x-talvia-account']!==current.generation)return reply(res,409,{error:'Actualiza tu cuenta'});
  if(req.method==='PUT'&&path==='/api/ai-consent'){if(!['candidate','company','admin'].includes(role))return reply(res,403,{error:'Selecciona tu espacio primero'});const p=await body(req);if(typeof p.enabled!=='boolean'||p.version!==CLOUD_NOTICE_VERSION||p.enabled&&process.env.TALVIA_GROQ_ENABLED!=='true')return reply(res,400,{error:'Preferencia o aviso no disponible. Actualiza la Mini App.'});if(!store.cloudConsent.set(id,current.generation+':'+role,p.enabled,p.version))return reply(res,409,{error:'Cuenta modificada'});return reply(res,200,{ok:true,enabled:p.enabled});}
- if(req.method==='POST'&&path==='/api/external-jobs/search'){if(role!=='candidate')return reply(res,403,{error:'Búsqueda externa no disponible'});const p=await body(req),provider=p.provider??'Jooble',board=p.board??'';if(!externalSources().some(s=>s.provider===provider&&s.board===board))return reply(res,403,{error:'Fuente no configurada'});if(p.confirm!==true)return reply(res,400,{error:'Confirma la búsqueda externa.'});let query;try{query=cleanExternalQuery(p);}catch(e){return reply(res,400,{error:e.message});}try{const found=provider==='Jooble'?await searchExternal(query):await searchAts(query,provider,board);const fresh=store.get(id);if(!fresh||fresh.generation!==current.generation||fresh.consent!==PRIVACY_VERSION||roleFor(id,fresh)!=='candidate'||!isPilot(id))return reply(res,403,{error:'Cuenta modificada'});return reply(res,200,{...found,items:externalApply.remember(id,current.generation,found.items)});}catch{return reply(res,503,{error:'Fuente temporalmente no disponible. Intenta nuevamente.'});}}
+ if(req.method==='POST'&&path==='/api/external-jobs/search'){if(role!=='candidate')return reply(res,403,{error:'Búsqueda externa no disponible'});const p=await body(req),provider=p.provider??'Jooble',board=p.board??'';if(!externalSources().some(s=>s.provider===provider&&s.board===board))return reply(res,403,{error:'Fuente no configurada'});if(p.confirm!==true)return reply(res,400,{error:'Confirma la búsqueda externa.'});let query;try{query=cleanExternalQuery(p);}catch(e){return reply(res,400,{error:e.message});}try{return reply(res,200,await connect.search(id,current.generation,{...query,provider,board,confirm:true}));}catch{return reply(res,503,{error:'Fuente temporalmente no disponible. Intenta nuevamente.'});}}
  if(path==='/api/external-applications'||path.startsWith('/api/external-applications/')){
   if(role!=='candidate')return reply(res,403,{error:'Función exclusiva de candidatos'});
   const g=current.generation;
