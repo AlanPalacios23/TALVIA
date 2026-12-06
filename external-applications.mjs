@@ -16,7 +16,7 @@ export function openExternalApplications(store,{clock=Date.now,sourceAllowed=()=
   }
   if(job?.provider!=='Jooble'||typeof job.id!=='string'||typeof job.title!=='string'||!job.title.trim()||job.title.length>180)return null;
   let url;try{url=new URL(job.url);}catch{return null;}
-  if(url.origin!=='https://mx.jooble.org'||url.username||url.password||!/^\/(?:jdp|rjdp)\/-?\d+\/?$/.test(url.pathname)||job.id!==url.pathname)return null;
+  if(url.href.length>1200||url.origin!=='https://mx.jooble.org'||url.username||url.password||!/^\/(?:jdp|rjdp)\/-?\d+\/?$/.test(url.pathname)||job.id!==url.pathname)return null;
   return {id:url.pathname.replace(/\/$/,''),provider:'Jooble',title:job.title,company:String(job.company||'').slice(0,140),location:String(job.location||'').slice(0,140),snippet:String(job.snippet||'').slice(0,600),url:url.href};
  }
  function publicRow(r){return {ref:r.ref,job:JSON.parse(r.job_json),status:r.status,revision:r.revision,createdAt:r.created_at,updatedAt:r.updated_at};}
@@ -39,6 +39,7 @@ export function openExternalApplications(store,{clock=Date.now,sourceAllowed=()=
   }catch(e){db.exec('ROLLBACK');throw e;}
  }
  function list(id,g){if(!account(id,g))return [];return db.prepare('SELECT * FROM external_applications WHERE owner=? AND generation=? ORDER BY updated_at DESC,ref LIMIT 100').all(String(id),g).map(publicRow);}
+ function hasHistory(id,g){return !!(account(id,g)&&db.prepare('SELECT 1 FROM external_applications WHERE owner=? AND generation=? LIMIT 1').get(String(id),g));}
  function draft(id,g,ref){
   const row=get(id,g,ref),u=account(id,g);if(!row||!u)return null;
   const p=u.profile;if(!p.name?.trim()||!p.headline?.trim())return null;
@@ -60,5 +61,5 @@ export function openExternalApplications(store,{clock=Date.now,sourceAllowed=()=
   }catch(e){db.exec('ROLLBACK');throw e;}
  }
  function remove(id,g,ref,revision){if(!account(id,g))return false;return db.prepare('DELETE FROM external_applications WHERE owner=? AND generation=? AND ref=? AND revision=?').run(String(id),g,ref,revision).changes===1;}
- return {remember,prepare,list,draft,change,remove};
+ return {remember,prepare,list,hasHistory,draft,change,remove};
 }
