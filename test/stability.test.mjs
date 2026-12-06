@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+import {mkdtempSync,writeFileSync,rmSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {spawn} from 'node:child_process';
@@ -21,6 +21,9 @@ test('flujo HTTP firmado, aislamiento, consentimiento y borrado', {timeout:20000
  async function req(path,id,method='GET',body,override={}){const s=sessions.get(id),k=path.split('/').at(-1);const r=await fetch(base+path,{method,headers:{'x-telegram-init-data':id?sign(id):'','content-type':'application/json',...(s?.accountVersion?{'x-talvia-account':s.accountVersion}:{}),...(s?.revisions&&k in s.revisions?{'x-talvia-revision':String(s.revisions[k])}:{}),...override},...(body?{body:JSON.stringify(body)}:{})});const j=await r.json();if(path==='/api/me'&&method==='GET'&&r.ok)sessions.set(id,j);return [r.status,j];}
  assert.equal((await req('/health'))[1].version,'0.7.18');
  assert.equal((await req('/ready'))[1].ready,true);
+ const burst=Array.from({length:48},(_,i)=>i%4===0?'/api/me':i%4===1?'/health':i%4===2?'/ready':'/app.js');
+ const results=await Promise.all(burst.map(async path=>{const r=await fetch(base+path,{signal:AbortSignal.timeout(5000)});await r.arrayBuffer();return r.status;}));assert.deepEqual(results,burst.map(path=>path==='/api/me'?401:200));assert.equal((await req('/ready'))[1].ready,true);
+ for(const [path,name] of [['/','index.html'],['/app.js','app.js'],['/style.css','style.css']]){const r=await fetch(base+path,{signal:AbortSignal.timeout(5000)});assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');assert.equal(r.headers.get('x-content-type-options'),'nosniff');assert.deepEqual(Buffer.from(await r.arrayBuffer()),readFileSync(new URL('../public/'+name,import.meta.url)));}
  assert.equal((await req('/api/me'))[0],401);
  assert.equal((await req('/api/video'))[0],401);
  assert.equal((await req('/api/me',33))[0],403);

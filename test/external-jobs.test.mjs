@@ -57,3 +57,12 @@ test('equivalent spacing shares the same provider quota and cached result',async
   assert.equal(calls,1);assert.equal(db.prepare('SELECT used FROM external_search_budget').get().used,1);
  }finally{db.close();}
 });
+test('concurrent callers cannot mutate shared vacancy results or cache entries',async()=>{
+ const db=new DatabaseSync(':memory:');let calls=0;
+ try{const search=openExternalSearch(db,{env,fetcher:async()=>{calls++;return new Response(JSON.stringify({jobs:[{title:'SQL',link:'https://mx.jooble.org/jdp/123'}]}));}});
+ const q={keywords:'SQL',location:'Jalisco'};const [a,b]=await Promise.all([search(q),search(q)]);
+ a.items[0].title='Alterada';a.items.push({title:'Inyectada'});
+ assert.equal(b.items[0].title,'SQL');assert.equal(b.items.length,1);
+ const c=await search(q);assert.equal(c.items[0].title,'SQL');assert.equal(c.items.length,1);assert.equal(calls,1);
+ }finally{db.close();}
+});

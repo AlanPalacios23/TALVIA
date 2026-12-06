@@ -59,7 +59,7 @@ export function openAtsSearch({env=process.env,fetcher=fetch,clock=Date.now}={})
    }
    try{items=await work;}finally{if(active.get(key)===work)active.delete(key);}
   }
-  const found=filterAts(items,data);return {items:found,total:null};
+  const found=filterAts(items,data);return {items:structuredClone(found),total:null};
  };
 }
 export function normalizeQuestions(raw){

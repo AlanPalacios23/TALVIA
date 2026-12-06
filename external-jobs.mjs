@@ -27,8 +27,8 @@ export function openExternalSearch(db,{env=process.env,fetcher=fetch,clock=Date.
  return async function search(q){
   if(!joobleAvailable(env))throw Error('Búsqueda externa aún no configurada.');
   const data=cleanExternalQuery(q),key=JSON.stringify(data),now=clock(),hit=cache.get(key);
-  if(hit&&hit.until>now)return hit.value;
-  if(inflight.has(key))return inflight.get(key);
+  if(hit&&hit.until>now)return structuredClone(hit.value);
+  if(inflight.has(key))return structuredClone(await inflight.get(key));
   if(active>=2)throw Error('Búsqueda ocupada. Intenta nuevamente.');
   const day=new Date(now).toISOString().slice(0,10);
   db.prepare('DELETE FROM external_search_budget WHERE day<?').run(day);
@@ -43,6 +43,6 @@ export function openExternalSearch(db,{env=process.env,fetcher=fetch,clock=Date.
    for(const [k,v] of cache)if(v.until<=now)cache.delete(k);while(cache.size>=100)cache.delete(cache.keys().next().value);
    cache.set(key,{until:now+300000,value});return value;
   }catch(e){if(e.message==='Cuota de Jooble agotada temporalmente.')throw e;throw Error('Jooble no disponible. Intenta nuevamente.');}finally{active--;}})();
-  inflight.set(key,work);try{return await work;}finally{inflight.delete(key);}
+  inflight.set(key,work);try{return structuredClone(await work);}finally{inflight.delete(key);}
  };
 }

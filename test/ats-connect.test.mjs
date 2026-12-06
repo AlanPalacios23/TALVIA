@@ -45,3 +45,8 @@ test('concurrent ATS requests share the public board but filter each query indep
  const a=search({keywords:'SQL',location:'México'},'Greenhouse','example'),b=search({keywords:'Java',location:'México'},'Greenhouse','example');assert.equal(calls,1);release();assert.equal((await a).items.length,1);assert.equal((await b).items.length,0);
  const invalid=openAtsSearch({env,fetcher:async()=>new Response('{"error":"fixture"}')});await assert.rejects(invalid({keywords:'SQL',location:'México'},'Greenhouse','example'),/Respuesta inválida/);
 });
+test('ATS cached board results remain isolated between consumers',async()=>{
+ let calls=0;const search=openAtsSearch({env,fetcher:async()=>{calls++;return new Response(JSON.stringify(greenhouse));}});
+ const q={keywords:'SQL',location:'México'};const a=await search(q,'Greenhouse','example');a.items[0].title='Alterada';a.items.length=0;
+ const b=await search(q,'Greenhouse','example');assert.equal(b.items[0].title,'SQL Developer');assert.equal(calls,1);
+});
