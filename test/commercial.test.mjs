@@ -130,3 +130,16 @@ test('local synthetic payment action requires consent and reconciles only pendin
 }));
 
 test('grouped commercial totals exclude suspended and stale company revisions',()=>fixture(({s,a,g,ref,hire})=>{const c=labFixture(a,g,ref,hire);assert.equal(c.summary(5,g(5),'admin').amounts.reviewed,699900);s.company(1,{name:'Empresa ficticia',status:'approved'});assert.equal(c.summary(5,g(5),'admin').amounts.reviewed,0);assert.equal(c.summary(1,g(1),'company').amounts.issued,0);assert.equal(c.reconciliation(5,g(5),'admin').checked,0);}));
+test('commercial reconciliation checks payment ledger snapshots and evidence; corrupt manual amount cannot settle',()=>fixture(({s,a,g,ref,hire})=>{
+ const c=labFixture(a,g,ref,hire),l=c.paymentLab;
+ s.db.prepare('UPDATE commercial_statements SET amount=amount-1 WHERE ref=?').run(ref);
+ assert.equal(c.settleStatement(5,g(5),ref,1,699899,'SIM-CORRUPT-TEST',true),false);
+ s.db.prepare('UPDATE commercial_statements SET amount=amount+1 WHERE ref=?').run(ref);
+ assert.ok(l.begin(5,g(5),ref,1,true));assert.equal(c.reconciliation(5,g(5),'admin').totalIssues,0);
+ s.db.prepare('UPDATE commercial_payment_lab SET amount=amount-1 WHERE ref=?').run(ref);
+ assert.deepEqual(c.reconciliation(5,g(5),'admin').issues,[{ref,flags:['lab_snapshot_mismatch']}]);
+ s.db.prepare('UPDATE commercial_payment_lab SET amount=amount+1 WHERE ref=?').run(ref);
+ assert.equal(l.simulate(5,g(5),ref,true).status,'settled');assert.equal(c.reconciliation(5,g(5),'admin').totalIssues,0);
+ s.db.prepare('DELETE FROM commercial_payment_lab_events WHERE ref=?').run(ref);
+ assert.deepEqual(c.reconciliation(5,g(5),'admin').issues,[{ref,flags:['lab_settlement_conflict']}]);
+}));

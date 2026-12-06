@@ -79,7 +79,7 @@ export function normalizeQuestions(raw){
 }
 export function questionTopic(label){
  const s=normalize(label);
- if(/\b(?:age|edad|gender|genero|sex|sexo|race|raza|ethnic|etnia|religion|disability|discapacidad|pregnan|embarazo|visa|citizen|ciudadania|sponsor|criminal|salary|salarial|salario|compensation|work authorization|autorizacion de trabajo|pronoun|pronombre|contact|correo|email|phone|telefono|name|nombre|address|domicilio|birth|nacimiento)\b/.test(s))return null;
+ if(/\b(?:age|edad|gender|genero|sex|sexo|race|raza|ethnic(?:ity)?|etnia|religion|religious|disabilit(?:y|ies)|discapacidad|pregnan(?:t|cy)|embarazo|embarazada|visa|citizen|ciudadania|sponsor|criminal|salary|salarial|salario|compensation|work authorization|autorizacion de trabajo|pronouns?|pronombres?|contact|correo|email|phone|telefono|name|nombre|address|domicilio|birth|nacimiento)\b/.test(s))return null;
  if(/(?:why|por que|motivacion|motivation|interested|interesa)/.test(s))return 'motivation';
  if(/(?:experience|experiencia|project|proyecto)/.test(s))return 'experience';
  if(/(?:skills|habilidades|technolog|tecnolog|technical|tecnic)/.test(s))return 'skills';

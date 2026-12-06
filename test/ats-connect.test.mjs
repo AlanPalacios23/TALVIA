@@ -62,3 +62,9 @@ test('failed public ATS board recovers after bounded cooldown without blocking a
  assert.equal((await search(q,'Lever','fixture')).items.length,1);assert.equal(calls,2);
  now+=30000;assert.equal((await search(q,'Greenhouse','example')).items.length,1);assert.equal(calls,3);
 });
+test('professional keywords cannot bypass sensitive questionnaire restrictions',async()=>{
+ const job=normalizeAts('Greenhouse','example',greenhouse)[0];
+ const labels=['Describe your pregnancy experience','Describe your ethnicity and experience','Describe your pronouns and skills','Describe your disabilities and skills','Describe your Python experience'];
+ const questions=await atsQuestions(job,{env,fetcher:async()=>Response.json({questions:labels.map(label=>({label,fields:[{type:'textarea'}]}))})});
+ assert.deepEqual(questions.map(q=>q.label),[labels.at(-1)]);
+});
