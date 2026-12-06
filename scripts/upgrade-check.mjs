@@ -6,7 +6,7 @@ import {join,resolve} from 'node:path';
 import {homedir} from 'node:os';
 import {execFileSync} from 'node:child_process';
 export function checkProcesses(list,root,expected='online'){if(!Array.isArray(list)||list.length!==2||JSON.stringify(list.map(p=>p.name).sort())!==JSON.stringify(['talvia-bot','talvia-miniapp']))throw Error('PM2 no contiene exclusivamente los dos procesos TALVIA');for(const p of list){if(p.pm2_env?.status!==expected||realpathSync(p.pm2_env.pm_cwd)!==realpathSync(root))throw Error('Estado o directorio PM2 incorrecto');}}
-export function checkFlags(env){for(const k of ['AI_ENABLED','CV_ANALYSIS_ENABLED','AUTO_APPLY_ENABLED','VOICE_PRACTICE_ENABLED','VOICE_TTS_ENABLED','VOICE_COACH_ENABLED','VOICE_COACH_TTS_ENABLED','VOICE_LIVE_ENABLED'])if(env[k]!==undefined&&env[k]!==''&&env[k]!=='false')throw Error('Deshabilita '+k+' antes de actualizar');}
+export function checkFlags(env){for(const k of ['AI_ENABLED','CV_ANALYSIS_ENABLED','EXTERNAL_ALERTS_ENABLED','AUTO_APPLY_ENABLED','VOICE_PRACTICE_ENABLED','VOICE_TTS_ENABLED','VOICE_COACH_ENABLED','VOICE_COACH_TTS_ENABLED','VOICE_LIVE_ENABLED'])if(env[k]!==undefined&&env[k]!==''&&env[k]!=='false')throw Error('Deshabilita '+k+' antes de actualizar');}
 export async function checkUpgrade(root,oldVersion,oldRevision){
  loadLocalEnv(join(root,'.env'));checkFlags(process.env);
  const url=appUrl(process.env.APP_URL);if(Number(process.env.PORT||18220)!==18220||resolve(root,process.env.DATA_DIR||'./data')!==join(root,'data'))throw Error('Puerto o DATA_DIR no corresponden al piloto esperado; revisión manual');
