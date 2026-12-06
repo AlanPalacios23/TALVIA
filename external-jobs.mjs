@@ -14,8 +14,8 @@ export function normalizeJooble(raw){
  for(const j of Array.isArray(raw?.jobs)?raw.jobs.slice(0,50):[]){
   let u;try{u=new URL(j?.link);}catch{continue;}
   if(u.origin!=='https://'+host||u.username||u.password||!/^\/(?:jdp|rjdp)\/-?\d+\/?$/.test(u.pathname))continue;
-  const title=plain(j.title,180);if(!title||seen.has(u.pathname))continue;seen.add(u.pathname);
-  items.push({id:u.pathname,provider:'Jooble',title,company:plain(j.company,140),location:plain(j.location,140),salary:plain(j.salary,120),snippet:plain(j.snippet,600),url:u.href,updated:plain(j.updated,40)});
+  const title=plain(j.title,180);const id=u.pathname.replace(/\/$/,'');if(!title||seen.has(id))continue;seen.add(id);u.pathname=id;
+  items.push({id,provider:'Jooble',title,company:plain(j.company,140),location:plain(j.location,140),salary:plain(j.salary,120),snippet:plain(j.snippet,600),url:u.href,updated:plain(j.updated,40)});
   if(items.length===15)break;
  }
  return {items,total:Number.isSafeInteger(raw?.totalCount)&&raw.totalCount>=0?raw.totalCount:null};
@@ -23,24 +23,26 @@ export function normalizeJooble(raw){
 export function openExternalSearch(db,{env=process.env,fetcher=fetch,clock=Date.now}={}){
  // Shared persisted budget per UTC day, independent of candidate account.
  db.exec('CREATE TABLE IF NOT EXISTS external_search_budget(day TEXT PRIMARY KEY, used INTEGER NOT NULL CHECK(used>=0))');
- const cache=new Map();let active=0;
+ const cache=new Map(),inflight=new Map();let active=0;
  return async function search(q){
   if(!joobleAvailable(env))throw Error('Búsqueda externa aún no configurada.');
   const data=cleanExternalQuery(q),key=JSON.stringify(data),now=clock(),hit=cache.get(key);
   if(hit&&hit.until>now)return hit.value;
+  if(inflight.has(key))return inflight.get(key);
   if(active>=2)throw Error('Búsqueda ocupada. Intenta nuevamente.');
   const day=new Date(now).toISOString().slice(0,10);
   db.prepare('DELETE FROM external_search_budget WHERE day<?').run(day);
   const reserved=db.prepare('INSERT INTO external_search_budget(day,used) VALUES(?,1) ON CONFLICT(day) DO UPDATE SET used=used+1 WHERE used<90').run(day);
   if(!reserved.changes)throw Error('Se alcanzó el límite diario de búsquedas externas.');
   active++;
-  try{
+  const work=(async()=>{try{
    const signal=AbortSignal.timeout(8000);const r=await fetcher('https://'+host+'/api/'+env.JOOBLE_API_KEY,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data),redirect:'error',signal});
-   if(r.status===429)throw Error('Cuota de Jooble agotada temporalmente.');
-   if(!r.ok)throw Error('Jooble no disponible.');
-   const value=normalizeJooble(await readModelJson(r,{maxBytes:512*1024,signal}));
+   if(!r.ok){void r.body?.cancel().catch(()=>{});if(r.status===429)throw Error('Cuota de Jooble agotada temporalmente.');throw Error('Jooble no disponible.');}
+   const raw=await readModelJson(r,{maxBytes:512*1024,signal});if(!Array.isArray(raw?.jobs))throw Error('Respuesta inválida de Jooble');
+   const value=normalizeJooble(raw);
    for(const [k,v] of cache)if(v.until<=now)cache.delete(k);while(cache.size>=100)cache.delete(cache.keys().next().value);
    cache.set(key,{until:now+300000,value});return value;
-  }catch(e){if(e.message==='Cuota de Jooble agotada temporalmente.')throw e;throw Error('Jooble no disponible. Intenta nuevamente.');}finally{active--;}
+  }catch(e){if(e.message==='Cuota de Jooble agotada temporalmente.')throw e;throw Error('Jooble no disponible. Intenta nuevamente.');}finally{active--;}})();
+  inflight.set(key,work);try{return await work;}finally{inflight.delete(key);}
  };
 }
