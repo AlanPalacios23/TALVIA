@@ -17,3 +17,6 @@ No crear tag v1.0.0 ni publicar release estable hasta completar las puertas del 
 
 ## Ronda de perfeccionamiento 1
 Se conserva la versión candidata 1.0.0. La pausa por límites de Jooble persiste en SQLite y se comparte entre procesos que usan la misma base; no contiene datos personales. La caché comienza al recibir resultados. El bot distingue ocupación, recuperación, consentimiento y límites de IA. El lector CV separa encabezados personales y resúmenes bilingües; la Mini App conserva los valores de selectores y casillas durante operaciones, y comunica tiempos de reintento HTTP 429 acotados. El SHA cambia: repetir todas las puertas pertinentes de certificación antes del lanzamiento.
+
+## Ronda de perfeccionamiento 2
+Conversación contextual: preserva hasta cuatro turnos seguros sin que una entrada inválida desplace los anteriores, reconoce correcciones recientes y evita repetir preguntas de orientación idénticas con distintas introducciones. Mini App: encabezados diferenciados, progreso dentro del perfil de candidato, navegación adaptable por rol y consultas empresariales/administrativas secundarias bajo demanda. Los paneles se limpian al actualizar o reingresar; el MFA y los permisos existentes se mantienen. La apariencia y la calidad de conversación requieren validación en Telegram real.

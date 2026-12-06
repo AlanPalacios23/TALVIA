@@ -36,3 +36,14 @@ test('recruitment workspace places optional filters and commercial history behin
  assert.match(recruitment,/<details class="simple-detail" id="historical-panel">/);
  assert.ok(recruitment.indexOf('id="pipeline-list"')<recruitment.indexOf('id="historical-panel"'));
 });
+test('three workspaces have a compact role header and secondary employer/admin panels load on demand',()=>{
+ const candidate=html.slice(html.indexOf('id="candidate"'),html.indexOf('id="cv-page"'));
+ assert.match(candidate,/id="candidate-progress"/);
+ assert.match(js,/workspace'\)\.dataset\.role=me\.role/);
+ const show=js.slice(js.indexOf('async function showView('),js.indexOf('async function optionalPreferences('));
+ assert.match(show,/resetSecondaryPanels\('company'\);await pipelinePage\(\)/);
+ assert.match(show,/resetSecondaryPanels\('admin'\)/);
+ assert.doesNotMatch(show,/await historicalPage\(\)|await commercialList\(|await reviewPage\(\)|await documentReviews\(\)/);
+ assert.match(js,/company-reviews-refresh'\)\.onclick=action\(\(\)=>reviewPage\(\)\)/);
+ assert.match(js,/refresh-admin'\)\.onclick=action\(adminDiagnostics\)/);
+});
