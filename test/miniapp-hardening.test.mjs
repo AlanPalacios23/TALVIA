@@ -48,3 +48,12 @@ test('CV review opens only the affected groups and caps the remembered import re
  for(let i=0;i<40;i++)assert.equal(sandbox.remember(String(i)),true);
  assert.equal(sandbox.count(),32);assert.equal(sandbox.remember('39'),false);
 });
+test('profile progress distinguishes saved fields from unsaved CV or manual edits',()=>{
+ const start=app.indexOf('function progress()'),end=app.indexOf('const allViews=',start);
+ assert.ok(start>=0&&end>start);const elements={name:{value:'Ficticio'},skills:{value:'SQL'}},nodes={profile:{elements},progress:{},'progress-label':{}};
+ const sandbox={$:id=>nodes[id],fields:{name:'Nombre',skills:'Habilidades'},me:{role:'candidate',profile:{name:'Ficticio'}},dirty:new Set()};
+ runInNewContext(app.slice(start,end)+'\nthis.progress=progress;',sandbox);
+ sandbox.progress();assert.equal(nodes['progress-label'].textContent,'50%');
+ sandbox.dirty.add('profile');sandbox.progress();assert.equal(nodes['progress-label'].textContent,'100% · borrador');
+ sandbox.dirty.clear();sandbox.progress();assert.equal(nodes['progress-label'].textContent,'50%');
+});

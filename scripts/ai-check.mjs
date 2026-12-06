@@ -9,6 +9,7 @@ try{
  if(process.argv.includes('--groq')){
   const settings=groqSettings();const recent=[];
   for(const query of ['Quiero mejorar mi CV ficticio','Me interesa desarrollar aplicaciones con Python y SQL','Quiero especializarme en bases de datos']){const answer=await check('GroqCloud conversación ficticia',()=>roleAssistant('candidate',query,{settings:{...aiSettings(),enabled:false},cloud:true,cloudOnly:true,cloudSettings:settings,recent}));console.log('Pregunta ficticia: '+query+'\nRespuesta IA: '+answer);recent.push({query,answer});}
+  if(process.argv.includes('--role-context'))for(const [role,query,next] of [['company','¿Cómo preparo una vacante ficticia?','¿Qué información debo revisar después?'],['admin','¿Cómo reviso una solicitud empresarial ficticia?','¿Cuál sería el siguiente paso?']]){const options={settings:{...aiSettings(),enabled:false},cloud:true,cloudOnly:true,cloudSettings:settings};const answer=await check('GroqCloud orientación ficticia '+role,()=>roleAssistant(role,query,options));await check('GroqCloud seguimiento ficticio '+role,()=>roleAssistant(role,next,{...options,recent:[{query,answer}]}));}
  }else{
  const settings=aiSettings();const override=process.argv.find(x=>x.startsWith('--model='));
  if(override){const model=override.slice(8);if(!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,100}$/.test(model))throw Error('Modelo inválido');settings.model=model;}
