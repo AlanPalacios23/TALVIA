@@ -8,7 +8,7 @@ export function createConversationRuntime({clock=Date.now,cooldownMs=30000}={}){
   if(!this.available())return null;
   const t={id:String(id),controller:new AbortController()};task=t;
   const current=()=>task===t&&!t.controller.signal.aborted&&eligible();
-  return (async()=>{try{if(current())await work({signal:t.controller.signal,current});}catch(e){if(!t.controller.signal.aborted){blockedUntil=clock()+cooldownMs;if(current())await onError();}}finally{if(task===t)task=null;}})();
+  return (async()=>{try{if(current())await work({signal:t.controller.signal,current});}catch(e){if(current()){blockedUntil=clock()+cooldownMs;await onError();}}finally{if(task===t)task=null;}})();
  }
  };
 }
