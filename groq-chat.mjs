@@ -1,4 +1,4 @@
-import {readModelJson} from './model-response.mjs';
+import {readModelJson,ModelStreamUnavailable} from './model-response.mjs';
 const ENDPOINT='https://api.groq.com/openai/v1/chat/completions';
 export function groqSettings(env=process.env){
  const enabled=env.TALVIA_GROQ_ENABLED==='true';
@@ -14,7 +14,7 @@ export async function groqChat(messages,{settings=groqSettings(),fetcher=fetch,s
  try{r=await fetcher(ENDPOINT,{method:'POST',redirect:'error',signal:deadline,headers:{authorization:'Bearer '+settings.key,'content-type':'application/json'},body:JSON.stringify({model:'openai/gpt-oss-20b',messages,reasoning_effort:'low',max_completion_tokens:512,temperature:0.3,stream:false})});}
  catch{signal?.throwIfAborted();throw new GroqUnavailable();}
  if(!r.ok){void r.body?.cancel().catch(()=>{});if(r.status===429||r.status>=500)throw new GroqUnavailable();throw Error('Groq rechazó la consulta');}
- let data;try{data=await readModelJson(r,{signal:deadline});}catch(e){signal?.throwIfAborted();if(timeout.aborted||e instanceof TypeError)throw new GroqUnavailable();throw e;}const choice=data.choices?.[0];
+ let data;try{data=await readModelJson(r,{signal:deadline});}catch(e){signal?.throwIfAborted();if(timeout.aborted||e instanceof ModelStreamUnavailable)throw new GroqUnavailable();throw e;}const choice=data.choices?.[0];
  if(choice?.finish_reason!=='stop'||choice.message?.role!=='assistant'||typeof choice.message.content!=='string'||!choice.message.content.trim()||choice.message.tool_calls?.length)throw Error('Respuesta Groq incompleta');
  return choice.message.content;
 }

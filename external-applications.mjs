@@ -12,12 +12,12 @@ export function openExternalApplications(store,{clock=Date.now,sourceAllowed=()=
  function cleanJob(job){
   if(['Greenhouse','Lever'].includes(job?.provider)){
    const identity=atsJobIdentity(job);if(!identity||job.id!==identity.id||job.url!==identity.url||typeof job.title!=='string'||!job.title.trim()||job.title.length>180)return null;
-   return {...identity,title:job.title,company:String(job.company||'').slice(0,140),location:String(job.location||'').slice(0,140),snippet:String(job.snippet||'').slice(0,600)};
+   return {...identity,title:job.title,company:String(job.company||'').slice(0,140),location:String(job.location||'').slice(0,140),snippet:String(job.snippet||'').slice(0,600),salary:typeof job.salary==='string'?job.salary.slice(0,120):'',updated:typeof job.updated==='string'?job.updated.slice(0,40):''};
   }
   if(job?.provider!=='Jooble'||typeof job.id!=='string'||typeof job.title!=='string'||!job.title.trim()||job.title.length>180)return null;
   let url;try{url=new URL(job.url);}catch{return null;}
   if(url.href.length>1200||url.origin!=='https://mx.jooble.org'||url.username||url.password||!/^\/(?:jdp|rjdp)\/-?\d+\/?$/.test(url.pathname)||job.id!==url.pathname)return null;
-  return {id:url.pathname.replace(/\/$/,''),provider:'Jooble',title:job.title,company:String(job.company||'').slice(0,140),location:String(job.location||'').slice(0,140),snippet:String(job.snippet||'').slice(0,600),url:url.href};
+  return {id:url.pathname.replace(/\/$/,''),provider:'Jooble',title:job.title,company:String(job.company||'').slice(0,140),location:String(job.location||'').slice(0,140),snippet:String(job.snippet||'').slice(0,600),salary:typeof job.salary==='string'?job.salary.slice(0,120):'',updated:typeof job.updated==='string'?job.updated.slice(0,40):'',url:url.href};
  }
  function publicRow(r){return {ref:r.ref,job:JSON.parse(r.job_json),status:r.status,revision:r.revision,createdAt:r.created_at,updatedAt:r.updated_at};}
  function get(id,g,ref){if(!account(id,g))return null;const r=db.prepare('SELECT * FROM external_applications WHERE owner=? AND generation=? AND ref=?').get(String(id),g,ref);return r?publicRow(r):null;}

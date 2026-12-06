@@ -53,6 +53,7 @@ test('network interruption during a cloud response is unavailable, but malformed
  const interrupted=()=>new Response(new ReadableStream({start(c){c.error(new TypeError('network interrupted'));}}));
  await assert.rejects(groqChat(messages,{settings,fetcher:async()=>interrupted()}),/Groq temporalmente/);
  await assert.rejects(groqChat(messages,{settings,fetcher:async()=>new Response('{invalid')}),SyntaxError);
+ await assert.rejects(groqChat(messages,{settings,fetcher:async()=>new Response(Uint8Array.of(255))}),TypeError);
  const controller=new AbortController();controller.abort();
  await assert.rejects(groqChat(messages,{settings,signal:controller.signal,fetcher:async()=>interrupted()}),{name:'AbortError'});
 });
