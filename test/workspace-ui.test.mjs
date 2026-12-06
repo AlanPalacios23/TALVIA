@@ -29,3 +29,10 @@ test('mobile workspace separates profile, CV, dossier and settings without dupli
  assert.match(js,/await showView\('candidate'\);status\('Campos seleccionados/);
  const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length);
 });
+test('recruitment workspace places optional filters and commercial history behind separate disclosures',()=>{
+ const recruitment=html.slice(html.indexOf('id="recruitment-page"'),html.indexOf('id="jobs"'));
+ assert.match(recruitment,/<details class="simple-detail"><summary>Filtros de candidaturas<\/summary>/);
+ assert.match(recruitment,/<details class="simple-detail" id="commercial-company">/);
+ assert.match(recruitment,/<details class="simple-detail" id="historical-panel">/);
+ assert.ok(recruitment.indexOf('id="pipeline-list"')<recruitment.indexOf('id="historical-panel"'));
+});

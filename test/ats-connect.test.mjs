@@ -54,3 +54,11 @@ test('ATS searches distinguish Java and JavaScript, SQL and NoSQL, and literal C
  const items=[{title:'JavaScript y NoSQL',snippet:'',location:'México'},{title:'Java y SQL',snippet:'C++',location:'México'}];
  for(const keywords of ['Java','SQL','C++'])assert.deepEqual(filterAts(items,{keywords,location:'Mexico'}),[items[1]]);
 });
+test('failed public ATS board recovers after bounded cooldown without blocking another source',async()=>{
+ let now=1000,calls=0;const search=openAtsSearch({env,clock:()=>now,fetcher:async(url)=>{calls++;if(calls===1)return new Response('',{status:503});return new Response(JSON.stringify(url.includes('greenhouse')?greenhouse:lever));}});
+ const q={keywords:'SQL',location:'México'};
+ await assert.rejects(search(q,'Greenhouse','example'),/no disponible/);
+ await assert.rejects(search(q,'Greenhouse','example'),/no disponible/);assert.equal(calls,1);
+ assert.equal((await search(q,'Lever','fixture')).items.length,1);assert.equal(calls,2);
+ now+=30000;assert.equal((await search(q,'Greenhouse','example')).items.length,1);assert.equal(calls,3);
+});

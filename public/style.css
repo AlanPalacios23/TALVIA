@@ -53,3 +53,5 @@ textarea:focus,.profile-fieldset textarea:focus{min-height:78px}.external-job,.r
 html{scroll-padding-top:calc(112px + env(safe-area-inset-top,0px))}input,textarea,select,summary{scroll-margin-top:12px}#external-draft{scroll-margin-top:12px}#progress-label{overflow-wrap:anywhere;text-align:right}.progress-label{gap:8px}.metric-grid>*{min-width:0;overflow-wrap:anywhere}
 @media(max-width:340px){.metric-grid{grid-template-columns:1fr}.page-heading{flex-wrap:wrap}.profile-actions button{flex-basis:100%}}
 @media(prefers-reduced-motion:reduce){nav,.profile-fieldset,.simple-detail{transition:none!important}}
+/* Keep dense role workspaces readable; primary metrics first, secondary content on demand. */
+#pipeline-matching{font-size:13px;margin:8px 0}#pipeline-list .review-card h3,#dossier-docs .review-card h4,#dossier-shares .review-card h4{overflow-wrap:anywhere;margin:0 0 8px}#pipeline-list .review-card p{margin:4px 0}#pipeline-detail{scroll-margin-top:16px}#admin-mfa-code{font-variant-numeric:tabular-nums;letter-spacing:.16em}#company-history:empty,#pipeline-detail:empty{display:none}

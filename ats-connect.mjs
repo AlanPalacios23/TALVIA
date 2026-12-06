@@ -39,7 +39,7 @@ export function filterAts(items,q){
  return items.filter(j=>words.every(w=>containsWord(j.title+' '+j.snippet,w))&&normalize(j.location).includes(location)).slice(0,15);
 }
 export function openAtsSearch({env=process.env,fetcher=fetch,clock=Date.now}={}){
- const cache=new Map(),active=new Map();
+ const cache=new Map(),active=new Map(),retryAt=new Map();
  return async function search(q,provider,board){
   if(!atsSources(env).some(s=>s.provider===provider&&s.board===board))throw Error('Fuente no configurada');
   const data=cleanExternalQuery(q),key=provider+':'+board,now=clock(),hit=cache.get(key);
@@ -48,6 +48,8 @@ export function openAtsSearch({env=process.env,fetcher=fetch,clock=Date.now}={})
   else{
    let work=active.get(key);
    if(!work){
+    for(const [k,until] of retryAt)if(until<=now)retryAt.delete(k);
+    if(retryAt.has(key))throw Error('Fuente temporalmente no disponible');
     if(active.size>=2)throw Error('Fuente ocupada');
     work=(async()=>{
      const url=provider==='Greenhouse'?'https://boards-api.greenhouse.io/v1/boards/'+board+'/jobs?content=true':'https://api.lever.co/v0/postings/'+board+'?mode=json&limit=100';
@@ -56,7 +58,7 @@ export function openAtsSearch({env=process.env,fetcher=fetch,clock=Date.now}={})
      const result=normalizeAts(provider,board,raw);
      if(cache.size>=20&&!cache.has(key))cache.delete(cache.keys().next().value);
      cache.set(key,{items:result,until:clock()+300000});return result;
-    })();active.set(key,work);
+    })().catch(e=>{while(retryAt.size>=20&&!retryAt.has(key))retryAt.delete(retryAt.keys().next().value);retryAt.set(key,clock()+30000);throw e;});active.set(key,work);
    }
    try{items=await work;}finally{if(active.get(key)===work)active.delete(key);}
   }
