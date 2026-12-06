@@ -38,3 +38,10 @@ test('Greenhouse questions use official read endpoint and only draft recognized 
  assert.equal(questionDrafts(commonApplicationQuestions(),{},job)[1].answer,'');
  assert.deepEqual(await atsQuestions({...job,board:'not-configured'},{env,fetcher:()=>{throw Error('must not fetch');}}),[]);
 });
+
+test('concurrent ATS requests share the public board but filter each query independently',async()=>{
+ let calls=0,release;const gate=new Promise(r=>{release=r;});
+ const search=openAtsSearch({env,fetcher:async()=>{calls++;await gate;return new Response(JSON.stringify(greenhouse));}});
+ const a=search({keywords:'SQL',location:'México'},'Greenhouse','example'),b=search({keywords:'Java',location:'México'},'Greenhouse','example');assert.equal(calls,1);release();assert.equal((await a).items.length,1);assert.equal((await b).items.length,0);
+ const invalid=openAtsSearch({env,fetcher:async()=>new Response('{"error":"fixture"}')});await assert.rejects(invalid({keywords:'SQL',location:'México'},'Greenhouse','example'),/Respuesta inválida/);
+});
