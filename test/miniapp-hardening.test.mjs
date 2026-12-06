@@ -70,3 +70,10 @@ test('administrative unlock responses are invalidated even before an MFA token e
  const pending=s.api('admin/mfa','POST',{code:'000000'});s.lock();reply({token:'stale'});
  await assert.rejects(pending,/sesión cambió/);
 });
+test('optional preferences failure leaves the profile accessible but never ignores a changed session',async()=>{
+ const start=app.indexOf('async function optionalPreferences('),end=app.indexOf('async function load(){',start);
+ const sandbox={};runInNewContext(app.slice(start,end)+'\nthis.get=optionalPreferences;',sandbox);
+ assert.equal(await sandbox.get(async()=>{throw Error('Sin conexión');}),null);
+ await assert.rejects(sandbox.get(async()=>{throw Error('La sesión cambió. Actualiza antes de continuar.');}),/sesión cambió/);
+ assert.equal((await sandbox.get(async()=>({terms:'Python'}))).terms,'Python');
+});

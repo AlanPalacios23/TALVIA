@@ -93,3 +93,15 @@ test('HTTP JSON buffering saturates at sixteen readers and recovers after aborte
  let drained=false;for(let i=0;i<30;i++){if((await diagnostics()).active<=1){drained=true;break;}await new Promise(r=>setTimeout(r,25));}assert.equal(drained,true);assert.equal((await send()).status,200);
  }finally{for(const req of pending)req.destroy();try{await stop(child);}finally{rmSync(dir,{recursive:true,force:true});}}
 });
+test('HTTP consent received before account deletion cannot recreate that account',{timeout:30000},async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'talvia-http-consent-race-'));let child,pending;
+ try{const store=openStore(dir);let generation;try{store.consent(1,'0.1');store.consent(5,'0.1');generation=store.get(1).generation;}finally{store.db.close();}
+ const running=await start(dir);child=running.proc;
+ const body=JSON.stringify({accept:true});
+ const delayed=new Promise((resolve,reject)=>{pending=httpRequest(running.base+'/api/consent',{method:'POST',headers:{'x-telegram-init-data':signed(1),'x-talvia-account':generation,'content-type':'application/json','content-length':Buffer.byteLength(body)}},res=>{res.resume();res.once('end',()=>resolve(res.statusCode));});pending.once('error',reject);pending.write(body.slice(0,1));});
+ let active=false;for(let i=0;i<30;i++){const res=await fetch(running.base+'/api/admin/diagnostics',{headers:{'x-telegram-init-data':signed(5)},signal:AbortSignal.timeout(5000)});if((await res.json()).api.active>=2){active=true;break;}await new Promise(r=>setTimeout(r,25));}assert.equal(active,true);
+ const removed=await fetch(running.base+'/api/me',{method:'DELETE',headers:{'x-telegram-init-data':signed(1),'x-talvia-account':generation}});assert.equal(removed.status,200);await removed.json();
+ pending.end(body.slice(1));assert.equal(await delayed,409);
+ const me=await fetch(running.base+'/api/me',{headers:{'x-telegram-init-data':signed(1)}});assert.equal((await me.json()).consented,false);
+ }finally{pending?.destroy();try{await stop(child);}finally{rmSync(dir,{recursive:true,force:true});}}
+});
