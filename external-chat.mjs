@@ -1,0 +1,52 @@
+import {cleanExternalQuery} from './external-jobs.mjs';
+const ttl=15*60000;
+const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+export function externalChatIntent(text){
+ if(typeof text!=='string'||text.length>250)return null;
+ const t=norm(text);
+ if(['/empleo','buscar empleo externo','buscame vacantes externas','buscar vacantes externas','mis recomendaciones','recomiendame vacantes externas'].includes(t))return {type:'recommend'};
+ if(['/postulaciones_externas','mis postulaciones externas','mis candidaturas externas'].includes(t))return {type:'history'};
+ if(['/confirmar_busqueda','confirmar busqueda externa'].includes(t))return {type:'confirm'};
+ const prepare=t.match(/^(?:\/preparar_externa|preparar externa)\s+([1-9]|1[0-5])$/);if(prepare)return {type:'prepare',index:Number(prepare[1])-1};
+ const detail=t.match(/^(?:\/detalle_externa|detalle externa)\s+([1-9]|1[0-5])$/);if(detail)return {type:'detail',index:Number(detail[1])-1};
+ const cmd=text.trim().match(/^\/empleo\s+([^|]+)\|([^|]+)$/i);if(cmd)return {type:'search',keywords:cmd[1].trim(),location:cmd[2].trim()};
+ const natural=text.trim().match(/^(?:búscame|buscame|busca|buscar|encuentra|muéstrame|muestrame)\s+(?:vacantes|empleos)\s+extern[ao]s\s+(?:de|para)\s+(.+?)\s+en\s+(.+?)[?!.]*$/iu);if(natural)return {type:'search',keywords:natural[1],location:natural[2]};
+ return null;
+}
+export function openExternalChat(connect,agent,{clock=Date.now}={}){
+ const states=new Map();
+ function current(id,g){const row=states.get(String(id));return row?.g===g&&row.until>clock()?row:null;}
+ function save(id,g,state){for(const [k,v] of states)if(v.until<=clock())states.delete(k);states.delete(String(id));while(states.size>=200)states.delete(states.keys().next().value);states.set(String(id),{...state,g,until:clock()+ttl});}
+ const clear=id=>states.delete(String(id));
+ const labels={prepared:'Preparada · sin enviar',sent_declared:'Envío registrado por ti',interview_declared:'Entrevista registrada por ti',closed:'Cerrada'};
+ async function handle(id,g,text,send,{blocked=false}={}){
+  const cmd=externalChatIntent(text);if(!cmd)return false;
+  if(!connect.account(id,g))return false;
+  if(blocked){await send(id,'Termina o cancela la acción pendiente con /cancelar antes de buscar otras vacantes.');return true;}
+  const state=current(id,g);
+  if(cmd.type==='history'){const rows=connect.applications.list(id,g).slice(0,15);save(id,g,{kind:'history',refs:rows.map(r=>r.ref)});await send(id,rows.length?rows.map((r,i)=>(i+1)+'. '+r.job.title+' · '+r.job.provider+' · '+labels[r.status]).join('\n').slice(0,3500)+'\nEscribe «detalle externa 1» para revisar una candidatura.':'Todavía no tienes candidaturas externas.');return true;}
+  if(cmd.type==='detail'){const ref=state?.kind==='history'&&state.refs[cmd.index],draft=ref&&connect.applications.draft(id,g,ref);if(!draft){await send(id,'Consulta primero «mis postulaciones externas».');return true;}await send(id,[draft.job.title,labels[draft.status],draft.message,'Abre la oferta original: '+draft.job.url,'Edita tu CV y registra el seguimiento en Empleo de la Mini App.'].join('\n\n').slice(0,3900));return true;}
+  if(cmd.type==='prepare'){const token=state?.kind==='results'&&state.tokens[cmd.index];if(!token){await send(id,'Busca primero vacantes externas; los números de resultados caducan.');return true;}const row=connect.applications.prepare(id,g,token,true);if(!row){await send(id,'No se preparó la candidatura. Guarda nombre y puesto o repite la búsqueda.');return true;}await send(id,'Candidatura preparada: '+row.job.title+'. No se ha enviado nada a la empresa. Abre Empleo en TALVIA para revisar el mensaje y el CV adaptado.');return true;}
+  if(cmd.type==='confirm'){
+   if(state?.kind!=='preview'){await send(id,'No hay una búsqueda pendiente. Escribe /empleo para comenzar.');return true;}
+   clear(id);
+   try{
+    const found=await connect.search(id,g,{...state.query,...state.source,confirm:true});
+    if(!connect.account(id,g))return true;
+    const rows=found.items.slice(0,5);save(id,g,{kind:'results',tokens:rows.map(r=>r.offerToken)});
+    if(!rows.length){await send(id,'No encontré ofertas en esta consulta. Prueba otra ubicación o puesto, o cambia la fuente en la Mini App.');return true;}
+    const result=rows.map((j,i)=>[(i+1)+'. '+j.title,[j.company,j.location,j.provider].filter(Boolean).join(' · '),j.salary||'Salario no publicado',j.fit?.matched?.length?'Coincidencias: '+j.fit.matched.join(', '):'',...(j.preferenceNotes||[]),j.url].filter(Boolean).join('\n')).join('\n\n');
+    await send(id,result.slice(0,3500)+'\n\nEscribe «preparar externa 1» para crear un borrador privado, sin enviarlo.');return true;
+   }catch{await send(id,'La fuente externa no está disponible o alcanzó su límite. Intenta de nuevo más tarde.');return true;}
+  }
+  const sources=connect.sources();if(!sources.length){await send(id,'Las fuentes externas aún no están habilitadas.');return true;}
+  const prefs=agent.preferences(id,g)||{};
+  const keywords=cmd.type==='search'?cmd.keywords:String(prefs.terms||'').split(',')[0].trim();
+  const location=cmd.type==='search'?cmd.location:prefs.city;
+  let query;try{query=cleanExternalQuery({keywords,location});}catch{await send(id,'Indica el puesto y la ciudad. Ejemplo: /empleo Desarrollador Python | Guadalajara. También puedes guardar tus preferencias.');return true;}
+  const source=sources.find(s=>s.provider==='Jooble')||sources[0];
+  save(id,g,{kind:'preview',query,source});
+  await send(id,'Buscaré en '+source.provider+(source.board?' · '+source.board:'')+': '+query.keywords+' — '+query.location+'. '+(source.provider==='Jooble'?'Solo compartiré estos dos términos con Jooble.':'Filtraré localmente su portal público.')+' No enviaré tu CV ni postularé por ti. Escribe /confirmar_busqueda para buscar o /cancelar para salir.');return true;
+ }
+ return {handle,clear};
+}
