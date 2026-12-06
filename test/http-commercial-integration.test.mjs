@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync,mkdirSync,writeFileSync} from 'node:fs';
+import {mkdtempSync,rmSync,mkdirSync,writeFileSync,readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawn} from 'node:child_process';
@@ -11,9 +11,11 @@ import {totp} from '../admin-mfa.mjs';
 import {openStore} from '../store.mjs';
 import {openJobs} from '../jobs.mjs';
 import {openAgent} from '../agent.mjs';
+import {initKey,encryptedSnapshot,decrypt,readKey} from '../encrypted-backup.mjs';
+import {rehearseUpgrade} from '../upgrade-rehearsal.mjs';
 
 const token='123456:synthetic_integration_token';
-const flags={ADMIN_MFA_REQUIRED:'false',AI_ENABLED:'false',CV_ANALYSIS_ENABLED:'false',AUTO_APPLY_ENABLED:'false',VOICE_PRACTICE_ENABLED:'false',VOICE_TTS_ENABLED:'false',VOICE_COACH_ENABLED:'false',VOICE_COACH_TTS_ENABLED:'false',VOICE_LIVE_ENABLED:'false',OPEN_REGISTRATION:'false',PILOT_IDS:'1,2,3,5',ADMIN_IDS:'5'};
+const flags={TALVIA_GROQ_ENABLED:'false',EXTERNAL_JOBS_ENABLED:'false',EXTERNAL_ALERTS_ENABLED:'false',ADMIN_MFA_REQUIRED:'false',AI_ENABLED:'false',CV_ANALYSIS_ENABLED:'false',AUTO_APPLY_ENABLED:'false',VOICE_PRACTICE_ENABLED:'false',VOICE_TTS_ENABLED:'false',VOICE_COACH_ENABLED:'false',VOICE_COACH_TTS_ENABLED:'false',VOICE_LIVE_ENABLED:'false',OPEN_REGISTRATION:'false',PILOT_IDS:'1,2,3,5',ADMIN_IDS:'5'};
 function signed(id){const p=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id,first_name:'Prueba'})});const data=[...p].sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>k+'='+v).join('\n');const secret=createHmac('sha256','WebAppData').update(token).digest();p.set('hash',createHmac('sha256',secret).update(data).digest('hex'));return p.toString();}
 async function start(dir,override={}){const proc=spawn(process.execPath,['server.mjs'],{env:{...process.env,...flags,DATA_DIR:dir,BOT_TOKEN:token,PORT:'0',...override},stdio:['ignore','pipe','pipe']});let output='',err='';proc.stderr.on('data',x=>{err+=x.toString().slice(0,4000);});let timer;
  try{const port=await new Promise((resolve,reject)=>{timer=setTimeout(()=>reject(Error('Servidor de prueba no inició')),10000);proc.once('error',reject);proc.once('exit',code=>reject(Error('Servidor de prueba terminó: '+code+' '+err)));proc.stdout.on('data',x=>{output+=x.toString();const m=output.match(/Mini App local iniciada en puerto (\d+)/);if(m)resolve(Number(m[1]));});});return {proc,base:'http://127.0.0.1:'+port};}
@@ -49,6 +51,14 @@ test('HTTP integration: signed roles, commercial simulation, restart persistence
   await call(lab,5,200,'POST',{action:'simulate',confirm:true});await call(lab,5,409,'POST',{action:'simulate',confirm:true});
   assert.equal((await call('/api/commercial/summary',1,200)).amounts.settled,699900);assert.equal((await call('/api/commercial/summary',3,200)).amounts.settled,0);
   assert.equal((await call('/api/commercial/reconciliation',5,200)).totalIssues,0);
+  // Restore a populated, encrypted backup into an isolated temporary directory, then exercise its API.
+  const key=join(dir,'fixture.key'),restoredDir=join(dir,'restored');initKey(key);const archive=encryptedSnapshot(dir,join(dir,'backups'),key);const archived=readFileSync(archive);
+  assert.deepEqual(rehearseUpgrade(archive,key),{ok:true,passes:2});mkdirSync(restoredDir,{mode:0o700});writeFileSync(join(restoredDir,'recruitment.db'),decrypt(archived,readKey(key)),{mode:0o600});
+  await stop(child);child=null;running=await start(restoredDir);child=running.proc;
+  assert.equal((await call(lab,5,200)).payment.status,'settled');assert.equal((await call('/api/commercial/summary',1,200)).amounts.settled,699900);await call(detail,3,404);await call(lab,1,403);assert.equal((await call('/api/commercial/reconciliation',5,200)).totalIssues,0);
+  await call('/api/me',2,200,'DELETE');await call(detail,1,404);assert.equal((await call('/api/commercial/summary',5,200)).amounts.settled,0);
+  await stop(child);child=null;running=await start(dir);child=running.proc;
+  assert.equal((await call('/api/commercial/summary',1,200)).amounts.settled,699900);assert.deepEqual(readFileSync(archive),archived);
   await call('/api/me',2,200,'DELETE');await call(detail,1,404);assert.equal((await call('/api/commercial/summary',5,200)).amounts.settled,0);
  }finally{try{await stop(child);}finally{for(const [k,v] of Object.entries(old))if(v===undefined)delete process.env[k];else process.env[k]=v;rmSync(dir,{recursive:true,force:true});}}
 });
