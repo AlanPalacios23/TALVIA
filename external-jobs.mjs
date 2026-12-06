@@ -13,7 +13,7 @@ export function normalizeJooble(raw){
  const items=[],seen=new Set();
  for(const j of Array.isArray(raw?.jobs)?raw.jobs.slice(0,50):[]){
   let u;try{u=new URL(j?.link);}catch{continue;}
-  if(u.origin!=='https://'+host||u.username||u.password||!/^\/(?:jdp|rjdp)\/-?\d+\/?$/.test(u.pathname))continue;
+  if(u.href.length>1200||u.origin!=='https://'+host||u.username||u.password||!/^\/(?:jdp|rjdp)\/-?\d+\/?$/.test(u.pathname))continue;
   const title=plain(j.title,180);const id=u.pathname.replace(/\/$/,'');if(!title||seen.has(id))continue;seen.add(id);u.pathname=id;
   items.push({id,provider:'Jooble',title,company:plain(j.company,140),location:plain(j.location,140),salary:plain(j.salary,120),snippet:plain(j.snippet,600),url:u.href,updated:plain(j.updated,40)});
   if(items.length===15)break;
