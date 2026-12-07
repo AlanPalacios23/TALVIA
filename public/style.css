@@ -76,3 +76,12 @@ nav button[aria-pressed=true]{outline:1px solid transparent;background:#eaf0fd;c
 #admin .simple-detail>button,#recruitment-page .simple-detail>button{padding-inline:0;text-align:left}
 #admin .notice:empty,#historical-results:empty,#commercial-company-list:empty,#commercial-admin-list:empty{display:none}
 @media(max-width:360px){.hero{grid-template-columns:1fr}.hero .assistant-entry{grid-row:auto;grid-column:1;justify-self:start;max-width:none;margin-top:8px}#workspace[data-role=company] nav{grid-template-columns:repeat(2,minmax(0,1fr))}.panel{padding:15px 12px}}
+
+.profile-next{display:inline-flex;align-items:center;margin:2px 0 10px;padding:6px 0;min-height:44px;text-align:left}
+#company .profile-identity,#admin .profile-identity{margin-block:14px 18px}
+#company .profile-tag{display:inline-block;padding:4px 9px;border-radius:20px;background:var(--bg)}
+#job-editor{margin:12px 0}
+#job-editor summary{color:var(--accent)}
+#admin-metrics .secondary{min-height:44px;text-align:left;align-self:start;padding:4px 0;margin:0}
+#pipeline-list .review-card,#jobs-list .review-card,#company-reviews .review-card{padding:16px}
+@media(min-width:600px){#admin-metrics,#pipeline-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}

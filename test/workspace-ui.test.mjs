@@ -13,6 +13,8 @@ test('client-only sections preserve server role authorization and do not expose 
  assert.deepEqual(call({role:'candidate',consented:true,views:['candidate','help'],externalJobsAvailable:false,externalHistoryAvailable:true}),['candidate','cv-page','external-page','dossier-page','help']);
  assert.deepEqual(call({role:'company',consented:true,views:['company','jobs','help']}),['company','recruitment-page','jobs','help']);
  assert.deepEqual(call({role:'admin',consented:true,views:['admin','help']}),['admin','help']);
+ assert.deepEqual(call({role:'company',consented:true,views:['admin','help']}),[]);
+ assert.deepEqual(call({role:null,consented:true,views:['admin','help']}),[]);
  assert.deepEqual(call({role:'candidate',consented:false,views:['candidate','help']}),[]);
  assert.deepEqual(call({role:'candidate',consented:true,views:['candidate','admin','help']}),['candidate','cv-page','dossier-page','help']);
 });
@@ -46,4 +48,28 @@ test('three workspaces have a compact role header and secondary employer/admin p
  assert.doesNotMatch(show,/await historicalPage\(\)|await commercialList\(|await reviewPage\(\)|await documentReviews\(\)/);
  assert.match(js,/company-reviews-refresh'\)\.onclick=action\(\(\)=>reviewPage\(\)\)/);
  assert.match(js,/refresh-admin'\)\.onclick=action\(adminDiagnostics\)/);
+});
+
+test('profile shortcut follows the visible draft and stops after the essential fields are complete',()=>{
+ const elements=Object.fromEntries(['name','headline','experience','education','skills'].map(k=>[k,{value:''}]));
+ const start=js.indexOf('function nextProfileField()'),end=js.indexOf('function updateProfileGroups()',start);
+ const next=vm.runInNewContext(js.slice(start,end)+';nextProfileField',{$:()=>({elements})});
+ for(const field of Object.keys(elements)){assert.equal(next(),field);elements[field].value='Dato de prueba';}
+ assert.equal(next(),undefined);
+});
+
+test('job editor preserves a draft when replacement is declined and clears it after discard',()=>{
+ const elements=Object.fromEntries(['title','city','modality','salary','description'].map(key=>[key,{value:'',focus(){}}]));
+ const form={elements,addEventListener(_,listener){this.input=listener;},reset(){for(const el of Object.values(elements))el.value='';}};
+ const nodes={'job-form':form,'job-cancel':{},'job-editor-title':{},'job-editor':{},'job-save':{}};
+ const dirty=new Set();let discard=false;
+ const start=js.indexOf('function resetJob()'),end=js.indexOf('async function notificationState()',start);
+ const api=vm.runInNewContext('let editingJob=null;'+js.slice(start,end)+';({editJob,resetJob})',{
+  $:id=>nodes[id],dirty,markDirty:k=>dirty.add(k),clearDirty:k=>dirty.delete(k),confirm:()=>discard
+ });
+ elements.title.value='Borrador';form.input();
+ api.editJob({title:'Vacante anterior'});assert.equal(elements.title.value,'Borrador');
+ discard=true;api.editJob({title:'Vacante anterior'});
+ assert.equal(elements.title.value,'Vacante anterior');assert.ok(nodes['job-editor'].open);
+ form.input();api.resetJob();assert.equal(elements.title.value,'');assert.ok(!dirty.size);assert.ok(!nodes['job-editor'].open);
 });

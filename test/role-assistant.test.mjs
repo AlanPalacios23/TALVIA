@@ -58,3 +58,12 @@ test('context keeps the latest correction and earlier safe turns, within the exi
  assert.match(messages[5].content,/PostgreSQL/);
  const history=messages.slice(1,-1);assert.ok(history.reduce((n,m)=>n+m.content.length,0)<=1800);
 });
+
+test('a brief follow-up retains the closing question even after long coaching',()=>{
+ const answer='Repasa tus logros. '.repeat(29)+'¿Qué herramienta utilizaste?';
+ const messages=conversationMessages('candidate','PostgreSQL',[{query:'Quiero mejorar mi CV',answer}]);
+ assert.ok(messages[2].content.length<=360);
+ assert.match(messages[2].content,/¿Qué herramienta utilizaste\?$/);
+ assert.ok(repeatsQuestion('Bien. ¿Qué herramienta utilizaste?',[{answer}]));
+ assert.equal(repeatsQuestion('¿Qué resultado obtuviste?',[{answer}]),false);
+});

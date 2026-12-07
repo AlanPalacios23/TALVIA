@@ -40,9 +40,9 @@ export function openExternalApplications(store,{clock=Date.now,sourceAllowed=()=
  }
  function list(id,g){if(!account(id,g))return [];return db.prepare('SELECT * FROM external_applications WHERE owner=? AND generation=? ORDER BY updated_at DESC,ref LIMIT 100').all(String(id),g).map(publicRow);}
  function hasHistory(id,g){return !!(account(id,g)&&db.prepare('SELECT 1 FROM external_applications WHERE owner=? AND generation=? LIMIT 1').get(String(id),g));}
- function draft(id,g,ref){
+ function detail(id,g,ref){
   const row=get(id,g,ref),u=account(id,g);if(!row||!u)return null;
-  const p=u.profile;if(!p.name?.trim()||!p.headline?.trim())return null;
+  const p=u.profile;if(!p.name?.trim()||!p.headline?.trim())return {...row,message:null};
   const fit=applicationFit(row.job,p);
   const parts=['Hola. Me interesa la vacante de '+row.job.title+'.','Mi perfil profesional es '+p.headline+'.'];
   if(p.skills?.trim())parts.push('Habilidades declaradas: '+prioritizeSkills(p.skills,fit).trim().slice(0,650));
@@ -50,6 +50,10 @@ export function openExternalApplications(store,{clock=Date.now,sourceAllowed=()=
   if(p.education?.trim())parts.push('Formación: '+p.education.trim().slice(0,450));
   parts.push('Quedo a disposición para compartir mi CV y conversar sobre la oportunidad. Gracias.','Atentamente, '+p.name);
   return {...row,fit,message:parts.join('\n\n'),profileRevision:u.revisions.profile,method:'local_template',delivery:'external_portal'};
+ }
+ function draft(id,g,ref){
+  const application=detail(id,g,ref);
+  return application?.message?application:null;
  }
  function change(id,g,ref,revision,status,confirm){
   if(confirm!==true||!statuses.has(status))return null;
@@ -61,5 +65,5 @@ export function openExternalApplications(store,{clock=Date.now,sourceAllowed=()=
   }catch(e){db.exec('ROLLBACK');throw e;}
  }
  function remove(id,g,ref,revision){if(!account(id,g))return false;return db.prepare('DELETE FROM external_applications WHERE owner=? AND generation=? AND ref=? AND revision=?').run(String(id),g,ref,revision).changes===1;}
- return {remember,prepare,list,hasHistory,draft,change,remove};
+ return {remember,prepare,list,hasHistory,detail,draft,change,remove};
 }

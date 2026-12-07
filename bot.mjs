@@ -26,7 +26,7 @@ import {createConversationRuntime} from './conversation-runtime.mjs';
 import {resumePdf} from './resume.mjs';
 import {requirePdfScan,pdfScanEnabled} from './pdf-scan.mjs';
 import {credentialDigest} from './dossier.mjs';
-import {isGreeting,roleWelcome,roleAssistant} from './role-assistant.mjs';
+import {isGreeting,roleWelcome,roleAssistant,CoachingReplyError} from './role-assistant.mjs';
 import {operationAnswer} from './role-operations.mjs';
 import {voiceSettings,voiceNotice,checkVoiceEngine,validateVoice,downloadVoice,transcribeVoice,createVoicePractice} from './voice-practice.mjs';
 import {speechSettings,synthesizeQuestion,sendSpokenQuestion,synthesizeAdvice,sendSpokenAdvice} from './voice-output.mjs';
@@ -42,14 +42,64 @@ const aiQuota=createLimiter({limit:6,windowMs:60000});const inferenceGate=openIn
 async function aiHelp(id,text){const record=store.get(id),role=roleFor(id,record),allowed=helpTopicsFor(role);const topic=topicOf(text);if(!topic||!allowed.includes(topic))return send(id,'Temas disponibles: '+allowed.map(k=>'/ia '+k).join(', ')+'. No escribas datos personales.');if(process.env.AI_ENABLED!=='true')return send(id,helpTopic(topic)+'\nAsistente IA desactivado en este piloto.');if(store.get(id)?.consent!==PRIVACY_VERSION)return send(id,'Acepta el aviso del piloto antes de usar la IA.');if(inferenceSlot.busy||!aiQuota(id).ok)return send(id,'Asistente ocupado. Intenta más tarde.');if(!beginInference())return send(id,'Motor local ocupado. Intenta después.');try{await send(id,'Consultando asistente local…');}catch{endInference();throw Error('No se pudo notificar');}
  void (async()=>{try{let answer;try{answer=await assist(topic);}catch{answer=helpTopic(topic);}if(store.get(id)?.consent===PRIVACY_VERSION&&isPilot(id)&&helpTopicsFor(roleFor(id,store.get(id))).includes(topic))await send(id,'Asistente TALVIA (piloto):\n'+answer+'\n\nInformación oficial: '+helpTopic(topic));}catch{console.error('Telegram: respuesta IA no enviada');}finally{endInference();}})();
 }
-async function naturalQuery(id,record,query,{explicit=false}={}){if(!canInterpret(query))return send(id,'Escribe una pregunta ficticia breve sin contacto, enlaces, credenciales ni datos personales. Usa /ayuda para acciones.');const expectedRole=roleFor(id,record),scope=record.generation+':'+expectedRole,grant=cloudConsent.grant(id,scope),contextGeneration=scope+(grant?':'+grant:''),provider=conversationProvider(process.env,!!grant),cloud=provider==='groq';if(provider==='consent'){if(cloudConsent.preference(id,scope)===false)return send(id,'La IA está desactivada por tu elección. Puedes activarla desde Ayuda en la Mini App o con /ia nube.');await send(id,cloudNotice);cloudConsent.notice(id,scope);contextMemory.clear(id);return;}if(provider==='off')return send(id,'Conversación IA desactivada.');const state=conversation.state();if(state.status==='cooldown')return send(id,'El servicio de IA se está recuperando. Intenta de nuevo en aproximadamente '+Math.ceil(state.retryMs/1000)+' segundos. Las demás funciones siguen disponibles.');if(state.status==='busy'||inferenceSlot.busy)return send(id,'El asistente está atendiendo otra consulta. Intenta nuevamente en unos momentos.');if(!aiQuota(id).ok)return send(id,'Alcanzaste el límite temporal de consultas de IA. Puedes seguir usando el perfil, las vacantes y /ayuda.');const eligible=()=>{const fresh=store.get(id);return !!(fresh?.generation===record.generation&&fresh.consent===PRIVACY_VERSION&&isPilot(id)&&conversationalRole(expectedRole)&&roleFor(id,fresh)===expectedRole&&(cloud?(process.env.TALVIA_GROQ_ENABLED==='true'&&cloudConsent.grant(id,scope)===grant):(process.env.AI_ENABLED==='true'&&(explicit||agent.chatConsent.enabled(id,fresh.generation)))));};if(!beginInference({local:!cloud||process.env.AI_ENABLED==='true'}))return send(id,'El asistente está ocupado. Intenta después.');const work=conversation.start(id,async({signal,current})=>{if(!explicit&&!contextMemory.notified(id,contextGeneration)){if(!cloud)await send(id,contextualNotice);if(!current())return;contextMemory.notice(id,contextGeneration);}const stopTyping=startTyping(deadline=>api('sendChatAction',{chat_id:id,action:'typing'},deadline),{signal,current});try{const answer=await roleAssistant(expectedRole,query,{signal,cloud,cloudOnly:process.env.AI_ENABLED!=='true',recent:explicit?[]:contextMemory.get(id,contextGeneration)});stopTyping();if(current()){await send(id,answer,{inline_keyboard:[]});if(current()&&!explicit)contextMemory.remember(id,contextGeneration,query,answer);}}finally{stopTyping();}},{eligible,onError:async()=>send(id,'La IA no está disponible temporalmente. Los comandos habituales siguen funcionando.')});if(!work){endInference();return;}void work.catch(()=>console.error('Respuesta IA no enviada')).finally(()=>{endInference();});}
+async function naturalQuery(id,record,query,{explicit=false}={}){
+ if(!canInterpret(query))return send(id,'Escribe una pregunta ficticia breve sin contacto, enlaces, credenciales ni datos personales. Usa /ayuda para acciones.');
+ const expectedRole=roleFor(id,record),scope=record.generation+':'+expectedRole,grant=cloudConsent.grant(id,scope);
+ const contextGeneration=scope+(grant?':'+grant:''),provider=conversationProvider(process.env,!!grant),cloud=provider==='groq';
+ if(provider==='consent'){
+  if(cloudConsent.preference(id,scope)===false)return send(id,'La IA está desactivada por tu elección. Puedes activarla desde Ajustes en la Mini App o con /ia nube.');
+  await send(id,cloudNotice);cloudConsent.notice(id,scope);contextMemory.clear(id);return;
+ }
+ if(provider==='off')return send(id,'Conversación IA desactivada.');
+ const eligible=()=>{
+  const fresh=store.get(id);
+  return !!(fresh?.generation===record.generation&&fresh.consent===PRIVACY_VERSION&&isPilot(id)&&conversationalRole(expectedRole)&&roleFor(id,fresh)===expectedRole&&
+   (cloud?(process.env.TALVIA_GROQ_ENABLED==='true'&&cloudConsent.grant(id,scope)===grant):(process.env.AI_ENABLED==='true'&&(explicit||agent.chatConsent.enabled(id,fresh.generation)))));
+ };
+ const turn=async({signal,current})=>{
+  if(!explicit&&!contextMemory.notified(id,contextGeneration)){
+   if(!cloud)await send(id,contextualNotice);
+   if(!current())return;
+   contextMemory.notice(id,contextGeneration);
+  }
+  const stopTyping=startTyping(deadline=>api('sendChatAction',{chat_id:id,action:'typing'},deadline),{signal,current});
+  try{
+   const recent=explicit?[]:contextMemory.get(id,contextGeneration);
+   const answer=await roleAssistant(expectedRole,query,{signal,cloud,cloudOnly:process.env.AI_ENABLED!=='true',recent});
+   stopTyping();
+   if(!current())return;
+   await send(id,answer,{inline_keyboard:[]});
+   if(current()&&!explicit)contextMemory.remember(id,contextGeneration,query,answer);
+  }catch(error){
+   if(!(error instanceof CoachingReplyError))throw error;
+   stopTyping();
+   if(current())await send(id,'No conseguí elaborar una respuesta para esa consulta. Puedes pedirme un ejemplo concreto o reformular la pregunta.');
+  }finally{stopTyping();}
+ };
+ const state=conversation.state(),queueScope=explicit?null:provider+':'+contextGeneration;
+ if(state.status==='cooldown')return send(id,'El servicio de IA se está recuperando. Intenta de nuevo en aproximadamente '+Math.ceil(state.retryMs/1000)+' segundos. Las demás funciones siguen disponibles.');
+ const follow=conversation.canFollow(id,queueScope);
+ if(!follow&&(state.status==='busy'||inferenceSlot.busy))return send(id,'El asistente está atendiendo otra consulta. Intenta nuevamente en unos momentos.');
+ if(!aiQuota(id).ok)return send(id,'Alcanzaste el límite temporal de consultas de IA. Puedes seguir usando el perfil, las vacantes y /ayuda.');
+ if(follow){conversation.follow(id,queueScope,turn);return;}
+ if(!beginInference({local:!cloud||process.env.AI_ENABLED==='true'}))return send(id,'El asistente está ocupado. Intenta después.');
+ const work=conversation.start(id,turn,{scope:queueScope,eligible,onError:()=>send(id,'La IA no está disponible temporalmente. Los comandos habituales siguen funcionando.')});
+ if(!work){endInference();return;}
+ void work.catch(()=>console.error('Respuesta IA no enviada')).finally(endInference);
+}
 async function handle(m){if(m.chat?.type!=='private'||!m.from||m.from.is_bot||m.chat.id!==m.from.id)return;const id=m.from.id;const text=m.text||'';if(!botQuota(id).ok||!globalBotQuota('bot').ok)return;
  if(text==='/id')return send(id,`Tu ID de Telegram: ${id}. ${registrationOpen()?'No necesitas enviarlo para registrarte.':'Compártelo únicamente con el administrador si deseas acceder a la prueba privada.'}`,{inline_keyboard:[]});
  if(!isPilot(id))return send(id,'TALVIA está en piloto cerrado. Usa /id para obtener tu identificador y solicitar acceso. No envíes datos ni documentos reales.',{inline_keyboard:[]});
  const record=store.get(id),role=roleFor(id,record);
  const interruptsVoice=['/cancelar','/voz cancelar','/ia desactivar','/voz'].includes(text);
  if(voicePractice.processing(id,record?.generation)&&!interruptsVoice)return send(id,'La transcripción sigue en proceso. Puedes esperar el resultado o usar /voz cancelar.');
- conversation.cancel(id);
+ if(!canInterpret(text)&&!text.startsWith('/consulta '))conversation.cancel(id);
+ let continuesConversation=false;
+ const ask=(query,options)=>{continuesConversation=true;return naturalQuery(id,record,query,options);};
+ try{return await routeMessage(m,id,text,record,role,ask);}
+ finally{if(!continuesConversation)conversation.cancel(id);}
+}
+async function routeMessage(m,id,text,record,role,ask){
  if(['/cancelar','cancelar','/olvidar_chat','/eliminar'].includes(text.trim().toLowerCase())){externalChat.clear(id);externalAlerts.clear(id);}
  if(role==='candidate'&&record?.consent===PRIVACY_VERSION&&await externalAlerts.handle(id,record.generation,text,(recipient,message)=>send(recipient,message,{inline_keyboard:[]}),{blocked:candidateChat.pending(id)}))return;
  if(role==='candidate'&&record?.consent===PRIVACY_VERSION&&await externalChat.handle(id,record.generation,text,(recipient,message)=>send(recipient,message,{inline_keyboard:[]}),{blocked:candidateChat.pending(id)}))return;
@@ -112,7 +162,7 @@ async function handle(m){if(m.chat?.type!=='private'||!m.from||m.from.is_bot||m.
  if(text==='/cv'||/^(generar cv|mi cv pdf|generar curr[ií]culum)$/i.test(text.trim())){if(role!=='candidate'||record?.consent!==PRIVACY_VERSION)return send(id,'Completa tu registro de candidato primero.');let pdf;try{pdf=resumePdf(record.profile);}catch(e){return send(id,e.message);}const form=new FormData();form.set('chat_id',String(id));form.set('document',new Blob([pdf],{type:'application/pdf'}),'TALVIA-CV.pdf');form.set('caption','CV ficticio generado con tus datos declarados. Revisa antes de compartir. No contiene contacto ni referencias privadas.');try{const response=await fetch('https://api.telegram.org/bot'+token+'/sendDocument',{method:'POST',body:form,redirect:'error',signal:AbortSignal.timeout(25000)});if(!response.ok||!(await response.json()).ok)throw Error();}catch{return send(id,'No pude enviar el PDF. Intenta otra vez.');}return;}
  if(text==='/video'||/^(mi video|video de presentaci[oó]n)$/i.test(text.trim())){if(role!=='candidate'||record?.consent!==PRIVACY_VERSION)return send(id,'Completa el registro de candidato primero.');if(presentation.begin(id,record.generation))return send(id,videoGuide);}
  if(m.video){if(role!=='candidate'||record?.consent!==PRIVACY_VERSION)return send(id,'Video exclusivo de candidatos registrados.');try{if(!presentation.receive(id,record.generation,m.video))return send(id,'Escribe /video primero para autorizar el registro.');}catch{return send(id,'Envía un video MP4 de 45 a 60 segundos y máximo 15 MB.');}return send(id,'Video de presentación registrado. Revisa Mi perfil. No se comparte con empresas automáticamente; escribe «postular 1 con video» en una búsqueda para autorizarlo.');}
- if(text==='/consulta'||text.startsWith('/consulta ')){if(!conversationalRole(role)||record?.consent!==PRIVACY_VERSION)return send(id,'Abre TALVIA y acepta el aviso del piloto primero.');if(process.env.AI_ENABLED!=='true'&&process.env.TALVIA_GROQ_ENABLED!=='true')return send(id,'IA desactivada. Puedes escribir «búscame vacantes» o «mi memoria».');return naturalQuery(id,record,text.slice(9).trim(),{explicit:true});}
+ if(text==='/consulta'||text.startsWith('/consulta ')){if(!conversationalRole(role)||record?.consent!==PRIVACY_VERSION)return send(id,'Abre TALVIA y acepta el aviso del piloto primero.');if(process.env.AI_ENABLED!=='true'&&process.env.TALVIA_GROQ_ENABLED!=='true')return send(id,'IA desactivada. Puedes escribir «búscame vacantes» o «mi memoria».');return ask(text.slice(9).trim(),{explicit:true});}
  if(role==='candidate'&&record?.consent===PRIVACY_VERSION&&process.env.AI_ENABLED==='true'&&agent.chatConsent.enabled(id,record.generation)&&!candidateChat.pending(id)&&/^(?:completar perfil|completa mi perfil|siguiente pregunta|continuar perfil)$/i.test(text.trim()))return candidateChat.readIntent(id,{intent:'enrich',field:null,variant:0},(recipient,message)=>send(recipient,message));
  if(role==='candidate'&&!(record?.consent===PRIVACY_VERSION&&(process.env.TALVIA_GROQ_ENABLED==='true'||(process.env.AI_ENABLED==='true'&&agent.chatConsent.preference(id,record.generation)!==false))&&candidateUsesConversation(text,candidateChat.pendingKind(id)))&&await candidateChat.handle(id,text,(recipient,message)=>send(recipient,message)))return;
  if(text==='/analizar'){if(role!=='candidate'||record?.consent!==PRIVACY_VERSION||!record.cv?.fileId)return send(id,'Registra primero un CV ficticio desde tu cuenta de candidato.');if(process.env.CV_ANALYSIS_ENABLED!=='true')return send(id,'Lectura de PDF desactivada en el piloto.');if(!pdfScanEnabled())return send(id,'Lectura bloqueada hasta habilitar el escáner local.');if(inferenceSlot.busy||!aiQuota(id).ok)return send(id,'Hay un análisis en curso o alcanzaste el límite de consultas. Intenta después.');if(!beginInference())return send(id,'Procesamiento ocupado. Intenta después.');const e={generation:record.generation,revision:record.revisions.cv};const current=()=>{const fresh=store.get(id);return isPilot(id)&&fresh?.generation===e.generation&&fresh.consent===PRIVACY_VERSION&&roleFor(id,fresh)==='candidate'&&fresh.revisions.cv===e.revision;};try{await send(id,'Leyendo PDF ficticio localmente, sin enviar su contenido a Groq ni a Ollama. Revisa el resultado en Mi perfil.');}catch{endInference();return;}void(async()=>{try{if(!current())return;const bytes=await fetchCv(token,record.cv.fileId);if(!current())return;const proposal=await readCvLocally(bytes,{scan:requirePdfScan});if(current()&&store.cv(id,{...record.cv,status:'review',proposal},e))await send(id,'Lectura lista. Identifiqué '+Object.keys(proposal).length+' campos profesionales del PDF. Abre Mi perfil: los campos vacíos se completarán en borrador. Revisa, corrige y guarda los datos correctos.');}catch{try{if(current()&&store.cv(id,{...record.cv,status:'analysis_failed',proposal:null},e))await send(id,'No se pudo leer el PDF. Comprueba que contenga texto seleccionable y campos profesionales reconocibles. Si el escáner lo bloquea, no intentes eludirlo.');}catch{}}finally{endInference();}})();return;}
@@ -122,15 +172,16 @@ async function handle(m){if(m.chat?.type!=='private'||!m.from||m.from.is_bot||m.
  if(text==='/ayuda'&&role==='candidate')return send(id,'Puedes escribir: búscame vacantes, búscame vacantes de backend, mis preferencias, mis postulaciones o completar perfil. Para recordar datos guardados escribe «mi memoria» y para corregirlos «editar experiencia». Para conversar con GroqCloud escribe /ia nube y acepta el aviso. Pídeme orientación profesional o escribe completar perfil. /olvidar_chat elimina el contexto temporal. /ia desactivar permite elegir solo comandos; /ia activar la restaura. Para generar tu CV escribe /cv. Para registrar constancias usa /documento. Consulta «mi expediente» y gestiona qué compartir en TALVIA 360 desde Mi perfil. Para seguimiento escribe «mis postulaciones», luego «detalle 1» o «responder 1». Usa «estado del agente», «activar agente 2» o «pausar agente» para gestionar la automatización; «activar avisos» habilita notificaciones. Usa /video para registrar tu presentación opcional. Usa /cancelar para cancelar una acción pendiente. Abre Mi perfil para editar tus datos ficticios.');
  if(text==='/ayuda')return send(id,'Abre TALVIA o usa /privacidad. Puedes escribir preguntas naturales o «resumen de operaciones» para consultar cifras reales de tu espacio. Temas: '+helpTopicsFor(role).map(k=>'/ia '+k).join(', ')+'.');
  const summary=operationAnswer(id,record,text,agent.operations);if(summary!==null)return send(id,summary);
- if(conversationalRole(role)&&record?.consent===PRIVACY_VERSION&&process.env.TALVIA_GROQ_ENABLED==='true'&&canInterpret(text))return naturalQuery(id,record,text);
+ if(conversationalRole(role)&&record?.consent===PRIVACY_VERSION&&process.env.TALVIA_GROQ_ENABLED==='true'&&canInterpret(text))return ask(text);
  if(conversationalRole(role)&&record?.consent===PRIVACY_VERSION&&process.env.AI_ENABLED==='true'&&canInterpret(text)){
   const pref=agent.chatConsent.preference(id,record.generation);
-  if(pref===null){await send(id,chatNotice);if(agent.chatConsent.initialize(id,record.generation))return naturalQuery(id,record,text);}
-  if(pref)return naturalQuery(id,record,text);
+  if(pref===null){await send(id,chatNotice);if(agent.chatConsent.initialize(id,record.generation))return ask(text);}
+  if(pref)return ask(text);
  }
  if(isGreeting(text))return send(id,roleWelcome(record?.consent===PRIVACY_VERSION?role:null));
  const inferred=inferTopic(text,helpTopicsFor(role));if(inferred)return send(id,helpTopic(inferred));
- return send(id,'Usa /start para abrir tu espacio o /ia para consultar los temas de ayuda disponibles. Escribe una pregunta breve sin datos personales.');}
+ return send(id,'Usa /start para abrir tu espacio o /ia para consultar los temas de ayuda disponibles. Escribe una pregunta breve sin datos personales.');
+}
 async function flushNotifications(){for(const row of notifications.due()){if(!notifications.deliverable(row)){notifications.done(row.id);continue;}try{await send(row.recipient,notifications.text(row));notifications.done(row.id);}catch(e){if(e.status===403||e.status===400)notifications.done(row.id);else notifications.retry(row,e.retryAfter||30);if(e.status===429||e.status===401)break;}}}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let stopping=false;

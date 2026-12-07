@@ -20,3 +20,34 @@ test('runtime distinguishes active work, cooldown and recovery',async()=>{
  assert.deepEqual(r.state(),{status:'busy'});release();await p;
  assert.deepEqual(r.state(),{status:'cooldown',retryMs:30000});now+=17000;assert.deepEqual(r.state(),{status:'cooldown',retryMs:13000});now+=13000;assert.deepEqual(r.state(),{status:'ready'});
 });
+
+test('one follow-up from the same session runs after the first reply, in arrival order',async()=>{
+ const runtime=createConversationRuntime(),events=[];
+ let release;
+ const running=runtime.start(4,async()=>{
+  events.push('first');
+  await new Promise(resolve=>release=resolve);
+  events.push('first delivered');
+ },{scope:'grant-1'});
+ assert.equal(runtime.follow(5,'grant-1',()=>assert.fail()),false);
+ assert.equal(runtime.follow(4,'other-grant',()=>assert.fail()),false);
+ assert.equal(runtime.follow(4,'grant-1',({current})=>{assert.ok(current());events.push('second');}),true);
+ assert.equal(runtime.follow(4,'grant-1',()=>assert.fail()),false);
+ assert.deepEqual(events,['first']);
+ release();await running;
+ assert.deepEqual(events,['first','first delivered','second']);
+ assert.ok(runtime.available());
+});
+
+test('cancel, revoked access and provider failure each discard the waiting turn',async()=>{
+ for(const reason of ['cancel','revoke','outage']){
+  const runtime=createConversationRuntime();let release,eligible=true,delivered=false;
+  const running=runtime.start(2,async()=>{await new Promise(resolve=>release=resolve);if(reason==='outage')throw Error('offline');},{scope:'grant',eligible:()=>eligible});
+  assert.ok(runtime.follow(2,'grant',()=>{delivered=true;}));
+  if(reason==='cancel')runtime.cancel(2);
+  if(reason==='revoke')eligible=false;
+  release();await running;
+  assert.equal(delivered,false);
+  assert.equal(runtime.state().status,reason==='outage'?'cooldown':'ready');
+ }
+});

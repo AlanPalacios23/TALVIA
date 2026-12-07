@@ -26,6 +26,13 @@ test('external applications are prepared locally, scoped, deduplicated and never
   const interview=a.change(1,g,row.ref,sent.revision,'interview_declared',true);assert.ok(interview);
   assert.equal(a.remove(2,g2,row.ref,interview.revision),false);
   const token2=a.remember(1,g,[job])[0].offerToken;now+=16*60000;assert.equal(a.prepare(1,g,token2,true),null);
+  assert.ok(s.profile(1,{headline:'Analista'},{generation:g,revision:s.get(1).revisions.profile}));
+  assert.equal(a.draft(1,g,row.ref),null);
+  assert.equal(a.detail(1,g,row.ref).message,null);
+  assert.equal(a.detail(1,g,row.ref).status,'interview_declared');
+  assert.equal(a.detail(2,g2,row.ref),null);
+  const closed=a.change(1,g,row.ref,interview.revision,'closed',true);assert.ok(closed);
+  assert.ok(a.remove(1,g,row.ref,closed.revision));
   assert.ok(s.remove(1,g));assert.equal(s.db.prepare('SELECT count(*) n FROM external_applications').get().n,0);assert.equal(a.draft(1,g,row.ref),null);
  }finally{s?.db.close();for(const [k,v] of Object.entries(previous)){if(v===undefined)delete process.env[k];else process.env[k]=v;}rmSync(dir,{recursive:true,force:true});}
 });
