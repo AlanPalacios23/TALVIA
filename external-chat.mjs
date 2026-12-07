@@ -28,7 +28,7 @@ export function externalChatIntent(text){
  return null;
 }
 export function openExternalChat(connect,agent,{clock=Date.now}={}){
- const states=new Map();
+ const states=new Map(),active=new Set();
  function current(id,g){const row=states.get(String(id));return row?.g===g&&row.until>clock()?row:null;}
  function save(id,g,state){for(const [k,v] of states)if(v.until<=clock())states.delete(k);states.delete(String(id));while(states.size>=200)states.delete(states.keys().next().value);states.set(String(id),{...state,g,until:clock()+ttl});}
  const clear=id=>states.delete(String(id));
@@ -112,6 +112,7 @@ export function openExternalChat(connect,agent,{clock=Date.now}={}){
   if(cmd.type==='confirm'){
    if(state?.kind==='searching'){await send(id,'Ya hay una búsqueda en curso.');return true;}
    if(state?.kind!=='preview'){await send(id,'No hay una búsqueda pendiente. Escribe /empleo para comenzar.');return true;}
+   if(defer&&(active.has(String(id))||active.size>=3)){await send(id,'Ahora hay búsquedas en curso. Tu consulta sigue lista; responde «sí, busca» para reintentar en unos momentos.');return true;}
    const pending={...state,kind:'searching'};states.set(String(id),pending);
    const stillPending=()=>current(id,g)===pending&&!!connect.account(id,g);
    const run=async()=>{try{
@@ -145,7 +146,7 @@ export function openExternalChat(connect,agent,{clock=Date.now}={}){
     const blocks=rows.map((j,i)=>[(i+1)+'. '+j.title,[j.company,j.location,j.provider].filter(Boolean).join(' · '),j.salary||'Salario no publicado',j.fit?.matched?.length?'Coincidencias: '+j.fit.matched.join(', '):'',...(j.preferenceNotes||[]),j.url].filter(Boolean).join('\n'));
     let page='';for(const block of blocks){if(page&&page.length+block.length+2>3400){await publish(page);page='';}page+=(page?'\n\n':'')+block;}if(page)await publish(page+'\n\nEscribe «preparar externa 1» para crear un borrador privado, sin enviarlo.');return true;
    }catch{if(stillPending()){states.set(String(id),state);await send(id,'La fuente externa no está disponible o alcanzó su límite. Puedes cambiar de proveedor sin repetir el puesto y la ciudad, o usar /confirmar_busqueda para reintentar la misma consulta o /cancelar.');}return true;}};
-   if(defer){void run().catch(()=>{});return true;}
+   if(defer){active.add(String(id));void run().catch(()=>{}).finally(()=>active.delete(String(id)));return true;}
    return run();
   }
   clear(id);

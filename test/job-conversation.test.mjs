@@ -102,3 +102,15 @@ test('deferred Telegram search releases the message handler and cancellation sto
  chat.clear(1);const n=messages.length;resolve({items:[{title:'No publicar',offerToken:'x'}]});
  await new Promise(r=>setImmediate(r));assert.equal(messages.length,n);
 });
+
+test('deferred provider work is bounded across users even after cancellation',async()=>{
+ const pending=[],messages=[],calls=[];
+ const chat=openExternalChat({account:()=>true,sources:()=>[{provider:'Jooble',board:''}],search:async(id)=>{calls.push(id);return new Promise(r=>pending.push(r));}},{preferences:()=>({})});
+ const send=async(_,m)=>messages.push(m);
+ for(let id=1;id<=4;id++){await chat.handle(id,'g','Busca vacantes de operador en Guadalajara',send);await chat.handle(id,'g','Sí, busca',send,{defer:true});}
+ assert.deepEqual(calls,[1,2,3]);assert.match(messages.at(-1),/búsquedas en curso/);
+ chat.clear(1);await chat.handle(4,'g','Sí, busca',send,{defer:true});assert.equal(calls.length,3);
+ pending[0]({items:[]});await new Promise(r=>setImmediate(r));
+ await chat.handle(4,'g','Sí, busca',send,{defer:true});assert.equal(calls.length,4);
+ pending.slice(1).forEach(r=>r({items:[]}));await new Promise(r=>setImmediate(r));
+});
