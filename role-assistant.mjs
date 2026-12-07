@@ -26,6 +26,7 @@ export function conversationMessages(role,text,recent=[],retry=false){
 }
 function normalizedWords(t){return t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().match(/[a-z0-9]+/g)||[];}
 function questions(text){return [...String(text||'').matchAll(/(?:^|[.!\n]\s*|¿)([^?¿.!\n]{2,200})\?/g)].map(m=>normalizedWords(m[1])).filter(w=>w.length>=2);}
+export function requestsRepetition(text){return /^(?:por favor[, ]+)?(?:repite(?:me)?|vuelve a (?:decir|preguntar))\s+(?:la|tu|lo|el)\s+(?:ultima\s+)?(?:pregunta|respuesta|anterior|consejo)(?:[.!? ]*)$/i.test(String(text||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim());}
 export function repeatsQuestion(answer,recent){const old=recent.flatMap(t=>questions(t.answer));return questions(answer).some(a=>old.some(b=>a.join(' ')===b.join(' ')));}
 function triples(words){return new Set(words.slice(0,-2).map((_,i)=>words.slice(i,i+3).join(' ')));}
 export function repeatsAnswer(answer,recent){
@@ -35,7 +36,7 @@ export function repeatsAnswer(answer,recent){
 }
 export async function roleAssistant(role,text,{settings=aiSettings(),fetcher=fetch,signal,recent=[],cloud=false,cloudSettings,cloudOnly=false}={}){
  if((!settings.enabled&&!cloud)||!conversationalRole(role)||!canInterpret(text))throw Error('Consulta no disponible');
- const history=isGreeting(text)?[]:contextPayload(recent,[],4).recent;
+ const history=isGreeting(text)?[]:contextPayload(recent,[],4).recent,repeatRequested=requestsRepetition(text);
  if(cloud){
   try{
    let reason='Orientación contextual inválida';
@@ -48,7 +49,7 @@ export async function roleAssistant(role,text,{settings=aiSettings(),fetcher=fet
     const answer=safeCoaching(raw);
     if(raw.trim().length>650){reason='Respuesta Groq demasiado larga';continue;}
     if(!answer||/^[{\[]/.test(answer)){reason='Respuesta Groq bloqueada por filtro';continue;}
-    if(repeatsAnswer(answer,history)||repeatsQuestion(answer,history)){reason='Respuesta repetida';continue;}
+    if(!repeatRequested&&(repeatsAnswer(answer,history)||repeatsQuestion(answer,history))){reason='Respuesta repetida';continue;}
     return answer;
    }
    throw new CoachingReplyError(reason);
@@ -59,7 +60,7 @@ export async function roleAssistant(role,text,{settings=aiSettings(),fetcher=fet
  for(let attempt=0;attempt<2;attempt++){
   const r=await fetcher(localOllama(settings.url)+'/api/chat',{method:'POST',redirect:'error',headers:{'content-type':'application/json'},signal:deadline,body:JSON.stringify({model:settings.model,stream:false,think:false,keep_alive:CPU_INFERENCE.keepAlive,options:{num_predict:112,num_ctx:CPU_INFERENCE.numCtx,temperature:attempt?0.4:0.3,repeat_penalty:1.12},messages:conversationMessages(role,text,history,attempt>0)})});
   if(!r.ok)throw Error('Modelo no disponible');const b=await readModelJson(r,{signal:deadline});const answer=safeCoaching(modelContent(b));if(!answer||answer.length>650||/^[{\[]/.test(answer))throw new CoachingReplyError('Orientación contextual inválida');
-  if(!repeatsAnswer(answer,history)&&!repeatsQuestion(answer,history))return answer;
+  if(repeatRequested||!repeatsAnswer(answer,history)&&!repeatsQuestion(answer,history))return answer;
  }
  throw new CoachingReplyError('Respuesta repetida');
 }

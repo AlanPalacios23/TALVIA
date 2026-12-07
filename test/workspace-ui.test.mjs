@@ -43,7 +43,7 @@ test('three workspaces have a compact role header and secondary employer/admin p
  assert.match(candidate,/id="candidate-progress"/);
  assert.match(js,/workspace'\)\.dataset\.role=me\.role/);
  const show=js.slice(js.indexOf('async function showView('),js.indexOf('async function optionalPreferences('));
- assert.match(show,/resetSecondaryPanels\('company'\);await pipelinePage\(\)/);
+ assert.match(show,/resetSecondaryPanels\('company'\);try\{await pipelinePage\(\)/);
  assert.match(show,/resetSecondaryPanels\('admin'\)/);
  assert.doesNotMatch(show,/await historicalPage\(\)|await commercialList\(|await reviewPage\(\)|await documentReviews\(\)/);
  assert.match(js,/company-reviews-refresh'\)\.onclick=action\(\(\)=>reviewPage\(\)\)/);
@@ -72,4 +72,14 @@ test('job editor preserves a draft when replacement is declined and clears it af
  discard=true;api.editJob({title:'Vacante anterior'});
  assert.equal(elements.title.value,'Vacante anterior');assert.ok(nodes['job-editor'].open);
  form.input();api.resetJob();assert.equal(elements.title.value,'');assert.ok(!dirty.size);assert.ok(!nodes['job-editor'].open);
+});
+
+test('pipeline failure clears stale candidates and exposes retry outside the hidden result panel',async()=>{
+ assert.ok(html.indexOf('id="pipeline-retry"')<html.indexOf('id="pipeline"'));
+ const start=js.indexOf('async function pipelinePage('),end=js.indexOf('async function adminOverview(',start);
+ const nodes=Object.fromEntries(['pipeline','pipeline-list','pipeline-detail','pipeline-more','pipeline-unavailable','pipeline-job','pipeline-interview','pipeline-metrics','pipeline-matching'].map(id=>[id,{value:'',hidden:false,replaceChildren(){this.cleared=true;}}]));
+ const sandbox={$:id=>nodes[id],me:{company:{status:'approved'}},pipelineCursor:'old',pipelineStage:{value:''},URLSearchParams,clearAllMedia(){},api:async()=>{throw Error('Sin conexión');}};
+ const page=vm.runInNewContext(js.slice(start,end)+';pipelinePage',sandbox);
+ await assert.rejects(page(true),/Sin conexión/);assert.equal(nodes.pipeline.hidden,true);assert.equal(nodes['pipeline-unavailable'].hidden,false);assert.equal(nodes['pipeline-list'].cleared,true);assert.equal(sandbox.pipelineCursor,null);
+ sandbox.api=async()=>{throw Error('La sesión cambió');};await assert.rejects(page(),/sesión cambió/);assert.equal(nodes['pipeline-unavailable'].hidden,true);
 });

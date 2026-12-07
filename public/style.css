@@ -85,3 +85,12 @@ nav button[aria-pressed=true]{outline:1px solid transparent;background:#eaf0fd;c
 #admin-metrics .secondary{min-height:44px;text-align:left;align-self:start;padding:4px 0;margin:0}
 #pipeline-list .review-card,#jobs-list .review-card,#company-reviews .review-card{padding:16px}
 @media(min-width:600px){#admin-metrics,#pipeline-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* TALVIA 1.0: candidate identity and stage are visually distinct, without scoring or inferred attributes. */
+.candidate-card-heading{display:grid;grid-template-columns:40px minmax(0,1fr);gap:10px;align-items:center}
+.candidate-card-avatar{display:grid;place-items:center;width:40px;height:40px;border-radius:11px;background:var(--hero);color:var(--hero-text);font-weight:700;font-size:15px}
+#pipeline-list .candidate-card-heading h3{margin:0 0 3px}
+#pipeline-list .candidate-card-heading p{margin:0;color:var(--muted);font-size:12px}
+.candidate-stage{display:inline-block;margin:10px 0 4px;color:var(--accent);font-size:12px;font-weight:650}
+#pipeline-list .candidate-card>button{display:block;width:100%;text-align:left;padding-inline:0;margin:6px 0 0}
+#pipeline-unavailable p{margin:0 0 4px}#pipeline-unavailable button{padding-inline:0}
+@media(max-width:360px){.candidate-card-heading{grid-template-columns:34px minmax(0,1fr)}.candidate-card-avatar{width:34px;height:34px}}

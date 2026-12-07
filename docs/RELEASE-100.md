@@ -26,3 +26,6 @@ Conversación contextual: preserva hasta cuatro turnos seguros sin que una entra
 El bot admite un mensaje de seguimiento mientras responde el anterior en la misma cuenta, rol y autorización. Lo procesa después de entregar la primera respuesta. Cancelar la conversación o retirar el permiso descarta el mensaje en espera.
 
 En la Mini App, el acceso al siguiente campo del perfil tiene en cuenta los datos en borrador. El editor de vacantes avisa antes de sustituir cambios y administración permite abrir las solicitudes pendientes desde el resumen. El historial de candidaturas externas sigue disponible si el perfil queda incompleto. Al cambiar la opción de contacto del CV adaptado, hay que generar de nuevo el PDF.
+
+## Ronda de perfeccionamiento 4
+Se refuerza la coincidencia literal de tecnologías con límites Unicode y se devuelve únicamente la representación validada de la vacante externa. Greenhouse y Lever rechazan respuestas demasiado grandes o con UTF-8 inválido. El centro de talento distingue identidad, puesto y etapa de cada candidatura; si falla la consulta retira los datos anteriores y ofrece reintento sin conservar expedientes obsoletos. El asistente permite repetir voluntariamente una pregunta previa cuando el usuario lo solicita, manteniendo los filtros de contenido.

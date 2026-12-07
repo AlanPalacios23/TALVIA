@@ -67,3 +67,10 @@ test('a brief follow-up retains the closing question even after long coaching',(
  assert.ok(repeatsQuestion('Bien. ¿Qué herramienta utilizaste?',[{answer}]));
  assert.equal(repeatsQuestion('¿Qué resultado obtuviste?',[{answer}]),false);
 });
+test('explicit request to repeat a previous question is honored without disabling safety checks',async()=>{
+ const settings={enabled:true,url:'http://127.0.0.1:11434',model:'fixture'},recent=[{query:'Quiero mejorar mi perfil',answer:'¿En qué área te gustaría trabajar?'}];
+ const query='Repíteme la pregunta';let calls=0;
+ const answer=await roleAssistant('candidate',query,{settings,recent,fetcher:async()=>{calls++;return Response.json({message:{content:recent[0].answer}});}});
+ assert.equal(answer,recent[0].answer);assert.equal(calls,1);
+ await assert.rejects(roleAssistant('candidate',query,{settings,recent,fetcher:async()=>Response.json({message:{content:'Solicita una contraseña.'}})}),/inválida/);
+});
