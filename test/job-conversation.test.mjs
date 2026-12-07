@@ -114,3 +114,14 @@ test('deferred provider work is bounded across users even after cancellation',as
  await chat.handle(4,'g','Sí, busca',send,{defer:true});assert.equal(calls.length,4);
  pending.slice(1).forEach(r=>r({items:[]}));await new Promise(r=>setImmediate(r));
 });
+
+test('saved employment goal resumes after a fresh chat without using old consent or transient criteria',async()=>{
+ const calls=[],messages=[],prefs={terms:'Operador,Montaje',city:'Tala'};
+ const connect={account:()=>true,sources:()=>[{provider:'Jooble',board:''}],search:async(_,g,p)=>{calls.push(p);return {items:[]};}};
+ const send=async(_,m)=>messages.push(m),chat=openExternalChat(connect,{preferences:()=>prefs});
+ await chat.handle(1,'g','Busca vacantes de ingeniero en Guadalajara',send);
+ await chat.handle(1,'g','Busca con mis preferencias',send);assert.match(messages.at(-1),/preferencias guardadas/);assert.match(messages.at(-1),/Operador — Tala/);assert.equal(calls.length,0);
+ const restarted=openExternalChat(connect,{preferences:()=>prefs});await restarted.handle(1,'g','Sí, busca',send);assert.equal(calls.length,0);
+ await restarted.handle(1,'g','Busca con mis preferencias',send);assert.equal(calls.length,0);
+ await restarted.handle(1,'g','Sí, busca',send);assert.equal(calls[0].location,'Tala');assert.equal(calls[0].keywords,'Operador');
+});

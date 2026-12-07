@@ -31,10 +31,12 @@ import {credentialDigest} from './dossier.mjs';
 import {isGreeting,roleWelcome,roleAssistant,CoachingReplyError} from './role-assistant.mjs';
 import {operationAnswer} from './role-operations.mjs';
 import {assistantAction,capabilityAnswer,candidateStatus,memoryProposal} from './assistant-actions.mjs';
+import {createPlanSession} from './plan-session.mjs';
 import {voiceSettings,voiceNotice,checkVoiceEngine,validateVoice,downloadVoice,transcribeVoice,createVoicePractice} from './voice-practice.mjs';
 import {speechSettings,synthesizeQuestion,sendSpokenQuestion,synthesizeAdvice,sendSpokenAdvice} from './voice-output.mjs';
 import {voiceAdviceEnabled,adviceNotice,allowedTranscript,coachVoice,spokenAdviceEnabled} from './voice-coach.mjs';
 const token=process.env.BOT_TOKEN,url=appUrl(process.env.APP_URL); if(!token||!url||!url.startsWith('https://'))throw Error('Configura BOT_TOKEN y APP_URL HTTPS');const store=openStore(),notifications=openNotifications(store.db),jobs=openJobs(store.db),agent=openAgent(store.db,jobs),candidateChat=openCandidateChat(store.db,store,jobs,agent),presentation=openPresentation(store.db);
+const planSession=createPlanSession();
 const externalConnect=openExternalConnect(store,agent),externalChat=openExternalChat(externalConnect,agent),externalAlerts=openExternalAlerts(store,agent,externalConnect,notifications);
 const mfa=openAdminMfa(store.db,{eligible:(id,g)=>{const u=store.get(id);return !!(u&&u.generation===g&&u.consent===PRIVACY_VERSION&&isPilot(id)&&roleFor(id,u)==='admin');}});
 async function api(method,p={},signal=AbortSignal.timeout(40000)){const r=await fetch(`https://api.telegram.org/bot${token}/${method}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(p),signal});const data=await r.json();if(!r.ok||!data.ok){const e=Error('Telegram: '+method+' '+r.status);e.status=r.status;e.retryAfter=data.parameters?.retry_after;throw e;}return data.result;}
@@ -73,7 +75,7 @@ async function naturalQuery(id,record,query,{explicit=false}={}){
     const action=await interpretReadAction(expectedRole,query,{signal});
     if(!current())return;
     const fresh=store.get(id);
-    const result=action==='companySummary'?operationAnswer(id,fresh,'como va mi reclutamiento',agent.operations):action?candidateStatus(id,fresh,action,{agent,external:externalConnect}):null;
+    const result=action==='companySummary'?operationAnswer(id,fresh,'como va mi reclutamiento',agent.operations):action?candidateStatus(id,fresh,action,{agent,external:externalConnect,planSession}):null;
     if(typeof result==='string'){stopTyping();if(current())await send(id,result);return;}
    }
    if(!readRoute&&cloud&&!explicit&&expectedRole==='candidate'&&externalConnect.sources().length&&!candidateChat.pending(id)&&shouldInterpretJob(query,recent)){
@@ -125,7 +127,7 @@ async function routeMessage(m,id,text,record,role,ask){
  const action=record?.consent===PRIVACY_VERSION?assistantAction(text,role):null;
  if(action==='capabilities')return send(id,capabilityAnswer(role,{sources:role==='candidate'?externalConnect.sources():[],cvAnalysis:process.env.CV_ANALYSIS_ENABLED==='true'}));
  if(role==='candidate'&&action){
-  const status=candidateStatus(id,record,action,{agent,external:externalConnect});
+  const status=candidateStatus(id,record,action,{agent,external:externalConnect,planSession});
   if(typeof status==='string')return send(id,status);
   if((action==='continuePlan'||action.startsWith('planStep:'))&&status){
    if(candidateChat.pending(id))return send(id,'Termina o cancela el paso pendiente antes de continuar.');
@@ -140,7 +142,7 @@ async function routeMessage(m,id,text,record,role,ask){
    if(await candidateChat.handle(id,aliases[action],(recipient,message)=>send(recipient,message)))return;
   }else if(Object.hasOwn(aliases,action))text=aliases[action];
  }
- if(['/cancelar','cancelar','/olvidar_chat','/eliminar','/ia nube desactivar','/ia desactivar'].includes(text.trim().toLowerCase())){externalChat.clear(id);externalAlerts.clear(id);}
+ if(['/cancelar','cancelar','/olvidar_chat','/eliminar','/ia nube desactivar','/ia desactivar'].includes(text.trim().toLowerCase())){externalChat.clear(id);externalAlerts.clear(id);planSession.clear(id);}
  if(role==='candidate'&&record?.consent===PRIVACY_VERSION&&await externalAlerts.handle(id,record.generation,text,(recipient,message)=>send(recipient,message,{inline_keyboard:[]}),{blocked:candidateChat.pending(id)}))return;
  if(role==='candidate'&&record?.consent===PRIVACY_VERSION){
   let routed=false;

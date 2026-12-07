@@ -5,6 +5,7 @@ const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().tr
 export function externalChatIntent(text){
  if(typeof text!=='string'||text.length>250)return null;
  const t=norm(text);
+ if(/^(?:retoma(?:r)? (?:mi|la) busqueda de empleo|busca con mis preferencias|busca segun mis preferencias|busca lo que tengo guardado)$/.test(t.replace(/[?!.]+$/g,'')))return {type:'savedGoal'};
  if(['/empleo','buscar empleo externo','buscame vacantes externas','buscar vacantes externas','mis recomendaciones','recomiendame vacantes externas'].includes(t))return {type:'recommend'};
  if(['/postulaciones_externas','mis postulaciones externas','mis candidaturas externas'].includes(t))return {type:'history'};
  if(['/confirmar_busqueda','confirmar busqueda externa'].includes(t))return {type:'confirm'};
@@ -152,7 +153,7 @@ export function openExternalChat(connect,agent,{clock=Date.now}={}){
   clear(id);
   const sources=connect.sources();if(!sources.length){await send(id,'Las fuentes externas aún no están habilitadas.');return true;}
   const prefs=agent.preferences(id,g)||{};
-  const prior=['results','preview','collect'].includes(state?.kind)?state.query||state:null;
+  const prior=cmd.type!=='savedGoal'&&['results','preview','collect'].includes(state?.kind)?state.query||state:null;
   const keywords=['search','collect','proposal'].includes(cmd.type)?cmd.keywords:prior?.keywords||String(prefs.terms||'').split(',')[0].trim();
   const location=['search','proposal'].includes(cmd.type)?cmd.location:cmd.type==='collect'?prior?.location||null:prior?.location||prefs.city;
   let query;try{query=cleanExternalQuery({keywords,location});}catch{
@@ -166,10 +167,10 @@ export function openExternalChat(connect,agent,{clock=Date.now}={}){
    save(id,g,{kind:'preview',query,batch:cmd.batch});
    await send(id,'Buscaré '+query.keywords+' — '+query.location+' en '+cmd.batch.map(s=>s.provider+(s.board?' · '+s.board:'')).join(', ')+'. Solo compartiré estos dos términos con Jooble si está en la lista; las bolsas ATS se filtran localmente. No enviaré tu CV. Responde «sí, busca» para autorizar todas estas consultas o /cancelar.');return true;
   }
-  const preferred=cmd.source||state?.source;
+  const preferred=cmd.source||(cmd.type==='savedGoal'?null:state?.source);
   const source=(preferred&&sources.find(s=>s.provider===preferred.provider&&s.board===preferred.board))||sources.find(s=>s.provider==='Jooble')||sources[0];
   save(id,g,{kind:'preview',query,source});
-  await send(id,'Buscaré en '+source.provider+(source.board?' · '+source.board:'')+': '+query.keywords+' — '+query.location+'. '+(source.provider==='Jooble'?'Solo compartiré estos dos términos con Jooble.':'Filtraré localmente su portal público.')+' No enviaré tu CV ni postularé por ti. Responde «sí, busca» o /confirmar_busqueda para autorizar esta consulta; /cancelar para salir.');return true;
+  await send(id,(cmd.type==='savedGoal'?'Retomo tus preferencias guardadas. ':'')+'Buscaré en '+source.provider+(source.board?' · '+source.board:'')+': '+query.keywords+' — '+query.location+'. '+(source.provider==='Jooble'?'Solo compartiré estos dos términos con Jooble.':'Filtraré localmente su portal público.')+' No enviaré tu CV ni postularé por ti. Responde «sí, busca» o /confirmar_busqueda para autorizar esta consulta; /cancelar para salir.');return true;
  }
  return {handle,clear,propose(id,g,proposal,send,options={}){if(!proposal||typeof proposal.keywords!=='string'||typeof proposal.location!=='string')return false;return handle(id,g,'',send,{...options,proposal});}};
 }

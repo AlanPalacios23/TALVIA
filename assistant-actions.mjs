@@ -18,7 +18,7 @@ export function assistantAction(text,role){
  if(/^(?:quien eres|que puedes hacer(?: por mi)?|en que me puedes ayudar|cuales son tus funciones|como puedes ayudarme|que sabes hacer|que funciones tienes)$/.test(q))return 'capabilities';
  if(role!=='candidate')return null;
  if(/^(?:ayudame a organizar mi busqueda de empleo|hazme un plan para encontrar trabajo|mi plan de empleo|que hago ahora|que sigue en mi busqueda|por donde empiezo a buscar trabajo)$/.test(q))return 'careerPlan';
- if(/^(?:continuar mi plan|continua mi plan|sigamos con mi plan)$/.test(q))return 'continuePlan';
+ if(/^(?:continuar mi plan|continua mi plan|sigamos con mi plan|retomar mi plan|retomemos mi plan|retomar mi busqueda|retomemos mi busqueda|sigamos con mi busqueda de empleo)$/.test(q))return 'continuePlan';
  const selected=q.match(/^paso ([1-9]) de mi plan$/);if(selected)return 'planStep:'+selected[1];
  if(/^(?:que me falta (?:en|para completar) mi perfil|como esta mi perfil|revisa (?:el estado de )?mi perfil|que campos me faltan|mi perfil esta completo|que me falta para buscar empleo)$/.test(q))return 'profileStatus';
  if(/^(?:como van mis candidaturas|como van mis postulaciones|como va mi busqueda de empleo|dame un resumen de mis postulaciones|cuantas (?:postulaciones|candidaturas) tengo|en que estado estan mis (?:postulaciones|candidaturas))$/.test(q))return 'applicationStatus';
@@ -39,13 +39,13 @@ export function capabilityAnswer(role,{sources=[],cvAnalysis=false}={}){
  if(role==='admin')return base+'Puedo orientarte sobre revisión de empresas, operaciones, seguridad y simulación comercial. Las consultas protegidas y los cambios administrativos requieren entrar al panel con las autorizaciones correspondientes.';
  return base+'Abre Genia y elige tu espacio para empezar.';
 }
-export function candidateStatus(id,record,action,{agent,external,env=process.env}={}){
+export function candidateStatus(id,record,action,{agent,external,planSession,env=process.env}={}){
  if(!isPilot(id)||record?.consent!==PRIVACY_VERSION||roleFor(id,record)!=='candidate'||!record.generation)return null;
  if(action==='careerPlan'||action==='continuePlan'||/^planStep:[1-9]$/.test(action)){
   const steps=careerPlan({profile:record.profile||{},preferences:agent.preferences(id,record.generation),internal:agent.own(id,record.generation),external:external.applications.list(id,record.generation),sources:external.sources()});
-  if(action==='careerPlan')return planText(steps);
-  const selected=action==='continuePlan'?steps[0]:steps[Number(action.split(':')[1])-1];
-  if(!selected)return 'Ese paso no está en tu plan actual. Consulta «mi plan de empleo».';
+  if(action==='careerPlan'){planSession?.remember(id,record.generation,steps);return planText(steps);}
+  const selected=action==='continuePlan'?steps[0]:planSession?.select(id,record.generation,Number(action.split(':')[1]),steps);
+  if(!selected)return 'Ese paso cambió o tu lista anterior caducó. Consulta «mi plan de empleo» para ver los pasos actuales.';
   return {next:selected.action,message:selected.text};
  }
  if(action==='profileStatus'){
