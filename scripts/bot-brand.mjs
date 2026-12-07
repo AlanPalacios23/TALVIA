@@ -21,6 +21,6 @@ export async function updateBrand({token,username,apply=false,fetcher=fetch}){
 if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){
  try{
   const args=process.argv.slice(2);if(args.length!==1||!['--check','--apply'].includes(args[0]))throw Error('Usa --check o --apply');
-  loadLocalEnv();const result=await updateBrand({token:process.env.BOT_TOKEN,username:process.env.EXPECTED_BOT_USERNAME,apply:args[0]==='--apply'});console.log(JSON.stringify(result,null,2));if(!result.verified)process.exitCode=1;
+  loadLocalEnv();const result=await updateBrand({token:process.env.BOT_TOKEN,username:process.env.EXPECTED_BOT_USERNAME||'TalviaMXBot',apply:args[0]==='--apply'});console.log(JSON.stringify(result,null,2));if(!result.verified)process.exitCode=1;
  }catch(e){console.error('FAIL: cambio de marca no certificado; verifica identidad y vuelve a consultar el perfil.');process.exitCode=1;}
 }
