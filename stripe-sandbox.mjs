@@ -33,7 +33,7 @@ export function openStripeSandbox({key,fetcher=fetch}={}){
  return {
   async create(plan,document){
    const expected=sandboxFixture(plan,document);
-   const form=new URLSearchParams({mode:'payment',client_reference_id:document,success_url:'https://example.com/?talvia_sandbox=success',cancel_url:'https://example.com/?talvia_sandbox=cancel','payment_method_types[0]':'card','line_items[0][quantity]':'1','line_items[0][price_data][currency]':'mxn','line_items[0][price_data][unit_amount]':String(expected.amount),'line_items[0][price_data][product_data][name]':'TALVIA prueba '+plan,'metadata[talvia_fixture]':marker,'metadata[talvia_plan]':plan,'automatic_tax[enabled]':'false','allow_promotion_codes':'false'});
+   const form=new URLSearchParams({mode:'payment',client_reference_id:document,success_url:'https://example.com/?talvia_sandbox=success',cancel_url:'https://example.com/?talvia_sandbox=cancel','allowed_payment_method_types[0]':'card','line_items[0][quantity]':'1','line_items[0][price_data][currency]':'mxn','line_items[0][price_data][unit_amount]':String(expected.amount),'line_items[0][price_data][product_data][name]':'Genia prueba '+plan,'metadata[talvia_fixture]':marker,'metadata[talvia_plan]':plan,'automatic_tax[enabled]':'false','allow_promotion_codes':'false'});
    const result=project(await request('','POST',form,'talvia-rc3-create-'+document),expected);
    return result;
   },
