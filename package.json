@@ -22,6 +22,7 @@
     "release:check": "node scripts/release-check.mjs",
     "certify:kali": "node scripts/certify-kali.mjs",
     "ai:check": "node launch.mjs ai-check",
-    "voice:check": "node launch.mjs voice-check"
+    "voice:check": "node launch.mjs voice-check",
+    "bot:brand": "node scripts/bot-brand.mjs"
   }
 }
