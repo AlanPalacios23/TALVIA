@@ -1,5 +1,7 @@
-# TALVIA — v0.6.2 candidata piloto piloto técnico
-Conectamos talento. Transformamos futuros. Bot y Mini App para Telegram, sin dependencias npm ni API de IA de pago. Solo datos ficticios en el piloto. No es una aplicación lista para producción.
+# TALVIA IA — 1.0.0 (compilación candidata, sin certificación operativa)
+Conectamos talento. Transformamos futuros. Bot y Mini App para Telegram; Node.js, SQLite y PM2. GroqCloud opcional con autorización explícita, y fuentes de empleo externas configurables. Solo datos ficticios en el piloto. No se declara lista para producción comercial.
+
+**Estado vigente:** [criterios de certificación 1.0](docs/RELEASE-100.md). Los apartados de versiones anteriores se conservan como historial y no sustituyen esta guía.
 
 ## Inicio en Kali
 1. Usar Node.js >=22.13 (SQLite integrado experimental en Node 22). Crear bot con @BotFather, /newbot. Guardar token únicamente en `.env`.
@@ -118,3 +120,6 @@ Se requiere aviso reciente de la misma cuenta y generación antes de aceptar. Du
 
 ## v0.7.18 — Tutor de práctica de voz opcional
 `VOICE_COACH_ENABLED=false` por defecto; requiere IA y práctica de voz habilitadas. Tras aviso y revisión, `/voz consejo` autoriza usar una transcripción ficticia breve en Ollama local para una sugerencia privada de estructura, sin puntuaciones ni decisiones. RAM hasta avanzar, repetir, cancelar o caducar (15 min); no persistencia ni acceso empresarial. El filtro no garantiza anonimización ni exactitud. `npm run voice:check -- --coach --roundtrip` comprueba generación, síntesis y transcripción con datos ficticios; requiere motores configurados. No habilitar hasta validar en Kali. No sintetiza consejos ni realiza llamadas.
+
+## Candidata siguiente — consejos hablados privados
+Con `VOICE_COACH_TTS_ENABLED=true` además de IA, práctica, tutor y síntesis habilitados, `/voz consejo escuchar` permite solicitar explícitamente el consejo de IA escrito y una nota de voz sintética en el chat privado. La práctica debe haber mostrado el aviso de audio; la transcripción debe estar revisada y pertenecer a la sesión vigente. Se usa el mismo Piper local, sin conservar archivos temporales al completar el trabajo; Telegram conserva sus propios mensajes. Los filtros no garantizan anonimización. Solo datos ficticios; no es una llamada, no evalúa aptitud y no comparte resultados con empresas. Si falla la síntesis, permanece el consejo escrito. La opción está apagada por defecto. Validar primero `npm test` y `npm run voice:check -- --coach --roundtrip`, y después probar el comando en Telegram con una cuenta ficticia autorizada. El diagnóstico de fidelidad sintética exige similitud de palabras >=75%; no mide la calidad general del motor.

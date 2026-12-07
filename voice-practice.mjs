@@ -35,15 +35,16 @@ export async function downloadVoice(token,v,{fetcher=fetch,signal}={}){
  try{while(true){const {done,value}=await reader.read();if(done)break;n+=value.length;if(n>MAX_VOICE||n>v.size)throw Error('Límite excedido');chunks.push(Buffer.from(value));}}finally{await reader.cancel().catch(()=>{});}
  const bytes=Buffer.concat(chunks);if(n!==v.size||bytes.subarray(0,4).toString()!=='OggS')throw Error('Audio inválido');return bytes;
 }
-export async function transcribeVoice(bytes,{settings=voiceSettings(),signal,runner=exec}={}){
- if(!Buffer.isBuffer(bytes)||bytes.length>MAX_VOICE||bytes.subarray(0,4).toString()!=='OggS')throw Error('Audio inválido');
+export function validBrowserAudio(bytes,format){return Buffer.isBuffer(bytes)&&bytes.length>=4&&bytes.length<=MAX_VOICE&&typeof format==='string'&&['ogg','webm','mp4'].includes(format)&&({ogg:()=>bytes.subarray(0,4).toString()==='OggS',webm:()=>bytes.subarray(0,4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3])),mp4:()=>bytes.subarray(4,8).toString()==='ftyp'}[format]?.()===true);}
+export async function transcribeVoice(bytes,{settings=voiceSettings(),signal,runner=exec,format='ogg'}={}){
+ if(!validBrowserAudio(bytes,format))throw Error('Audio inválido');
  await checkVoiceEngine(settings);signal?.throwIfAborted();
  const dir=await mkdtemp(join(tmpdir(),'talvia-voice-'));
  try{
-  const source=join(dir,'voice.ogg'),wav=join(dir,'voice.wav'),out=join(dir,'result');
+  const source=join(dir,'voice.'+format),wav=join(dir,'voice.wav'),out=join(dir,'result');
   await writeFile(source,bytes,{mode:0o600,flag:'wx'});
   const opts={cwd:dir,signal,encoding:'utf8',maxBuffer:128*1024,env:{PATH:'/usr/bin:/bin',HOME:dir,LANG:'C.UTF-8',OMP_NUM_THREADS:'1'},killSignal:'SIGKILL'};
-  await runner('/usr/bin/ffmpeg',['-nostdin','-v','error','-protocol_whitelist','file,pipe','-f','ogg','-i',source,'-map','0:a:0','-t','60','-ac','1','-ar','16000','-c:a','pcm_s16le',wav],{...opts,timeout:15000});
+  await runner('/usr/bin/ffmpeg',['-nostdin','-v','error','-protocol_whitelist','file,pipe','-f',format==='mp4'?'mov':format,'-i',source,'-map','0:a:0','-t','60','-ac','1','-ar','16000','-c:a','pcm_s16le',wav],{...opts,timeout:15000});
   if((await stat(wav)).size>2000000)throw Error('Audio convertido excede límite');
   await runner(settings.bin,['-m',settings.model,'-f',wav,'-l','es','-t','1','-ng','-nt','-otxt','-of',out],{...opts,timeout:180000});
   signal?.throwIfAborted();const p=out+'.txt';if((await stat(p)).size>16000)throw Error('Transcripción excede límite');
@@ -54,10 +55,10 @@ export async function transcribeVoice(bytes,{settings=voiceSettings(),signal,run
 export function createVoicePractice({clock=Date.now,ttl=900000,capacity=50}={}){
  const rows=new Map();
  function prune(){for(const [id,r] of rows)if(r.expires<=clock())rows.delete(id);}
- function get(id,g){prune();const key=String(id),r=rows.get(key);if(r&&r.generation!==g){rows.delete(key);return null;}return r||null;}
+ function get(id,g){prune();const key=String(id),r=rows.get(key);if(r&&r.generation!==g)return null; /* A stale operation must never erase a newer account session. */return r||null;}
  function renew(r){r.expires=clock()+ttl;}
  return {prune,
-  offer(id,g,{advice=false}={}){prune();const key=String(id);rows.delete(key);while(rows.size>=capacity)rows.delete(rows.keys().next().value);rows.set(key,{generation:g,step:0,state:'notice',nonce:null,advice:advice===true,transcript:null,expires:clock()+ttl});},
+  offer(id,g,{advice=false,spoken=false}={}){prune();const key=String(id);rows.delete(key);while(rows.size>=capacity)rows.delete(rows.keys().next().value);rows.set(key,{generation:g,step:0,state:'notice',nonce:null,advice:advice===true,spoken:advice===true&&spoken===true,transcript:null,expires:clock()+ttl});},
   accept(id,g){const r=get(id,g);if(!r||r.state!=='notice')return null;r.state='waiting';renew(r);return practiceQuestions[0];},
   processing(id,g,nonce){const r=get(id,g);return !!(r?.state==='processing'&&(nonce===undefined||r.nonce===nonce));},
   question(id,g){const r=get(id,g);return r?.state==='waiting'?practiceQuestions[r.step]:null;},
@@ -66,6 +67,7 @@ export function createVoicePractice({clock=Date.now,ttl=900000,capacity=50}={}){
   take(id,g){const r=get(id,g);if(!r||r.state!=='waiting')return null;r.state='processing';r.nonce=randomUUID();renew(r);return r.nonce;},
   finish(id,g,nonce,text){const r=get(id,g);if(!r||r.state!=='processing'||r.nonce!==nonce||typeof text!=='string'||!text.trim()||text.length>1600)return false;r.state='review';r.transcript=r.advice&&text.length<=400?text:null;renew(r);return true;},
   review(id,g){const r=get(id,g);return r?.state==='review'&&r.advice&&r.transcript?{nonce:r.nonce,question:practiceQuestions[r.step],transcript:r.transcript}:null;},
+  spokenAllowed(id,g){const r=get(id,g);return !!(r?.state==='review'&&r.advice&&r.spoken&&r.transcript);},
   reviewCurrent(id,g,nonce){const r=get(id,g);return !!(r?.state==='review'&&r.advice&&r.transcript&&r.nonce===nonce);},
   retry(id,g,nonce){const r=get(id,g);if(!r||r.state!=='processing'||r.nonce!==nonce)return false;r.state='waiting';r.nonce=null;renew(r);return true;},
   decide(id,g,accept){const r=get(id,g);if(!r||r.state!=='review')return null;r.state='waiting';r.nonce=null;r.transcript=null;renew(r);if(accept)r.step++;if(r.step===practiceQuestions.length){rows.delete(String(id));return {done:true};}return {done:false,question:practiceQuestions[r.step]};}
