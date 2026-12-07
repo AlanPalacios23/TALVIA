@@ -11,7 +11,7 @@ old="${1:-}"; target="${2:-}"; mode="${3:---check}"
 [[ "$(git rev-parse HEAD)" == "$old" && -z "$(git status --porcelain)" ]] || { echo "HEAD activo no coincide o hay cambios locales"; exit 1; }
 git cat-file -e "$target^{commit}"
 git merge-base --is-ancestor "$old" "$target"
-[[ -d "$PM2_HOME" && -S "$PM2_HOME/rpc.sock" ]] || { echo "No se encuentra daemon dedicado TALVIA"; exit 1; }
+[[ -d "$PM2_HOME" && -S "$PM2_HOME/rpc.sock" ]] || { echo "No se encuentra daemon dedicado de Genia"; exit 1; }
 command -v flock >/dev/null
 exec 9>"$PM2_HOME/deploy.lock"
 flock -n 9 || { echo "Otra actualización en curso"; exit 1; }
@@ -26,7 +26,7 @@ journal(){
 cleanup(){ git worktree remove --force "$stage" >/dev/null 2>&1 || true; rmdir "$stage" 2>/dev/null || true; }
 fail(){ local code=$?; trap - ERR INT TERM; if [[ "$changed" == 1 ]]; then
  journal failed || true
- echo "FAIL: deteniendo únicamente TALVIA. Base y respaldos conservados; NO restaurar ni arrancar versión antigua automáticamente."
+ echo "FAIL: deteniendo únicamente Genia. Base y respaldos conservados; NO restaurar ni arrancar versión antigua automáticamente."
  pm2 stop talvia-bot talvia-miniapp >/dev/null 2>&1 || true
  pm2 save --force >/dev/null 2>&1 || true
  echo "Consulta docs/UPGRADE-KALI-073.md y revisa logs privados."

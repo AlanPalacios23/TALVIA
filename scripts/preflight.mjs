@@ -16,7 +16,7 @@ try{
  assert((statSync('.env').mode&0o077)===0,'.env privado (chmod 600)');
  const token=process.env.BOT_TOKEN||'';
  assert(/^\d+:[A-Za-z0-9_-]+$/.test(token),'Formato de token válido');
- appUrl(process.env.APP_URL);console.log('PASS: APP_URL oficial de TALVIA');
+ appUrl(process.env.APP_URL);console.log('PASS: APP_URL oficial de Genia');
  const port=Number(process.env.PORT||18220);
  assert(Number.isInteger(port)&&port>1023&&port<65536,'Puerto válido');
  for(const key of ['PILOT_IDS','ADMIN_IDS'])assert((process.env[key]||'').split(',').every(x=>!x.trim()||/^[1-9]\d*$/.test(x.trim())),key+' contiene solo IDs numéricos');

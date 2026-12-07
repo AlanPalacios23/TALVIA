@@ -10,7 +10,7 @@ export function completedDeployment(journal,revision){
  return /^[a-f0-9]{40}$/.test(revision||'')&&journal?.state==='completed'&&journal.phase==='complete'&&journal.target===revision;
 }
 export function recoveryPlan(list,root,{httpHealthy,dbReady,botAgeSeconds,journal=null}){
- if(!Array.isArray(list)||list.length!==2||list.map(p=>p.name).sort().join(',')!=='talvia-bot,talvia-miniapp')throw Error('PM2 no es exclusivamente TALVIA');
+ if(!Array.isArray(list)||list.length!==2||list.map(p=>p.name).sort().join(',')!=='talvia-bot,talvia-miniapp')throw Error('PM2 no es exclusivamente de Genia');
  for(const p of list){if(realpathSync(p.pm2_env.pm_cwd)!==realpathSync(root))throw Error('Directorio PM2 incorrecto');if(!['online','errored','stopped'].includes(p.pm2_env.status))throw Error('Estado transitorio; revisión manual');}
  if(journal&&journal.state!=='completed')return {action:null,reason:'Actualización no cerrada; revisar diario, revisión activa y respaldo antes de recuperar'};
  const bot=list.find(p=>p.name==='talvia-bot'),web=list.find(p=>p.name==='talvia-miniapp');

@@ -12,4 +12,4 @@ try{
  const adapter=openStripeSandbox({key:readFileSync(file,'utf8').trim()});
  const result=verify?await adapter.verifyEvent(session,plan,document,privateFile(eventFile,128*1024),privateFile(signatureFile,4096).toString('utf8').trim(),privateFile(join(homedir(),'.config/talvia/stripe-test-webhook.key'),256).toString('utf8').trim()):action==='create'?await adapter.create(plan,document):await adapter[action](session,plan,document);
  console.log(JSON.stringify(result,null,2));
-}catch(e){console.error('FAIL: operación sandbox no completada; revisa argumentos, clave de prueba y conectividad. No se modificó la base TALVIA.');process.exitCode=1;}
+}catch(e){console.error('FAIL: operación sandbox no completada; revisa argumentos, clave de prueba y conectividad. No se modificó la base de Genia.');process.exitCode=1;}
