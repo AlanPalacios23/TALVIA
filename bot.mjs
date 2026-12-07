@@ -29,6 +29,7 @@ import {requirePdfScan,pdfScanEnabled} from './pdf-scan.mjs';
 import {credentialDigest} from './dossier.mjs';
 import {isGreeting,roleWelcome,roleAssistant,CoachingReplyError} from './role-assistant.mjs';
 import {operationAnswer} from './role-operations.mjs';
+import {assistantAction,capabilityAnswer,candidateStatus} from './assistant-actions.mjs';
 import {voiceSettings,voiceNotice,checkVoiceEngine,validateVoice,downloadVoice,transcribeVoice,createVoicePractice} from './voice-practice.mjs';
 import {speechSettings,synthesizeQuestion,sendSpokenQuestion,synthesizeAdvice,sendSpokenAdvice} from './voice-output.mjs';
 import {voiceAdviceEnabled,adviceNotice,allowedTranscript,coachVoice,spokenAdviceEnabled} from './voice-coach.mjs';
@@ -110,6 +111,14 @@ async function handle(m){if(m.chat?.type!=='private'||!m.from||m.from.is_bot||m.
  finally{if(!continuesConversation)conversation.cancel(id);}
 }
 async function routeMessage(m,id,text,record,role,ask){
+ const action=record?.consent===PRIVACY_VERSION?assistantAction(text,role):null;
+ if(action==='capabilities')return send(id,capabilityAnswer(role,{sources:role==='candidate'?externalConnect.sources():[],cvAnalysis:process.env.CV_ANALYSIS_ENABLED==='true'}));
+ if(role==='candidate'&&action){
+  const status=candidateStatus(id,record,action,{agent,external:externalConnect});if(status!==null)return send(id,status);
+  if(candidateChat.pending(id))return send(id,'Termina o cancela la acción pendiente con /cancelar antes de iniciar otra.');
+  const aliases={dossier:'mi expediente',memory:'mi memoria',cv:'/cv',externalHistory:'/postulaciones_externas',internalHistory:'mis postulaciones'};
+  if(Object.hasOwn(aliases,action))text=aliases[action];
+ }
  if(['/cancelar','cancelar','/olvidar_chat','/eliminar','/ia nube desactivar','/ia desactivar'].includes(text.trim().toLowerCase())){externalChat.clear(id);externalAlerts.clear(id);}
  if(role==='candidate'&&record?.consent===PRIVACY_VERSION&&await externalAlerts.handle(id,record.generation,text,(recipient,message)=>send(recipient,message,{inline_keyboard:[]}),{blocked:candidateChat.pending(id)}))return;
  if(role==='candidate'&&record?.consent===PRIVACY_VERSION&&await externalChat.handle(id,record.generation,text,(recipient,message)=>{conversation.cancel(id);return send(recipient,message,{inline_keyboard:[]});},{blocked:candidateChat.pending(id)}))return;
