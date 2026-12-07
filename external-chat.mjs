@@ -65,6 +65,16 @@ export function openExternalChat(connect,agent,{clock=Date.now}={}){
    }
   }
   if(!cmd&&state?.kind==='results'&&canInterpret(text)){
+   const follow=norm(text).replace(/^[¿¡]+|[?!.]+$/g,'').trim();
+   const ordinal=['primera','segunda','tercera','cuarta','quinta'];
+   const pick=follow.match(/^(?:me interesa|quiero ver|elige|hablame de|muestrame) (?:la |el )?(?:oferta |vacante )?([1-5]|primera|segunda|tercera|cuarta|quinta)$/);
+   if(pick)cmd={type:'resultDetail',index:ordinal.includes(pick[1])?ordinal.indexOf(pick[1]):Number(pick[1])-1};
+   else if(/^(?:cuanto paga|que requisitos tiene|dame mas detalles|hablame mas|dime mas)(?: esa| esta| esa vacante| esta oferta)?$/.test(follow))cmd={type:'focusedDetail'};
+   else if(/^(?:prepara(?:me)? (?:la|esa|esta) candidatura|prepara(?:me)? esa|me interesa esa|quiero esa|aplica a esa|postula a esa)$/.test(follow))cmd={type:'focusedDraft'};
+   const comparison=follow.match(/^(?:compara|comparame) (?:la )?([1-5]|primera|segunda|tercera|cuarta|quinta) (?:y|con) (?:la )?([1-5]|primera|segunda|tercera|cuarta|quinta)$/);
+   if(comparison)cmd={type:'compare',indices:comparison.slice(1).map(v=>ordinal.includes(v)?ordinal.indexOf(v):Number(v)-1)};
+  }
+  if(!cmd&&state?.kind==='results'&&canInterpret(text)){
    const q=norm(text).replace(/^[¿¡]+|[?!.]+$/g,'').trim();
    if(/^(?:cual(?: de (?:ellas|las vacantes))? (?:me )?recomiendas|cual (?:es la mejor|me conviene mas)|que (?:vacante|oferta) (?:me )?recomiendas|cual me conviene)$/.test(q))cmd={type:'recommendResult'};
    const detail=q.match(/^(?:(?:dame|muestra(?:me)?|quiero ver)\s+(?:los\s+)?(?:detalles|requisitos|informacion)\s+(?:de|sobre)|(?:que requisitos tiene|cuanto paga|cual es el salario de|hablame de|detalles de))\s+(?:la\s+)?(?:(?:vacante|oferta)(?: numero)?\s+)?([1-5]|primera|segunda|tercera|cuarta|quinta)$/);
@@ -95,16 +105,29 @@ export function openExternalChat(connect,agent,{clock=Date.now}={}){
   if(cmd.type==='capability')cmd={type:'request'};
   if(['request','searchApply'].includes(cmd.type)&&['preview','searching'].includes(state?.kind))cmd={type:'confirm'};
   if(cmd.type==='applyHelp'||(cmd.type==='searchApply'&&state?.kind==='results')){await send(id,'Puedo preparar una candidatura privada para la vacante que elijas. Escribe «preparar externa 1» o el número de otra oferta. Tú revisas el CV y envías la solicitud en el portal original; no envío solicitudes automáticamente.');return true;}
+  if(cmd.type==='focusedDetail'||cmd.type==='focusedDraft'){
+   if(!Number.isInteger(state?.focus)||!state.rows?.[state.focus]){await send(id,'¿A cuál oferta te refieres? Dime el número para no confundirlas.');return true;}
+   if(cmd.type==='focusedDraft'){await send(id,'¿Quieres preparar la candidatura de la oferta '+(state.focus+1)+': '+state.rows[state.focus].title+'? Escribe «preparar externa '+(state.focus+1)+'». No enviaré nada automáticamente.');return true;}
+   cmd={type:'resultDetail',index:state.focus};
+  }
+  if(cmd.type==='compare'){
+   const [a,b]=cmd.indices,rows=state?.rows||[];
+   if(a===b||!rows[a]||!rows[b]){await send(id,'Elige dos números distintos de las ofertas actuales para compararlas.');return true;}
+   const summary=i=>{const j=rows[i];return [(i+1)+'. '+j.title,[j.company,j.location,j.provider].filter(Boolean).join(' · '),'Salario: '+(j.salary||'no publicado'),'Coincidencias declaradas: '+(j.fit?.matched?.join(', ')||'no identificadas'),j.url].filter(Boolean).join('\n');};
+   await send(id,[summary(a),summary(b),'Compara los requisitos originales. Sin salarios comparables publicados, no puedo afirmar cuál paga más.'].join('\n\n').slice(0,3900));return true;
+  }
   if(cmd.type==='recommendResult'){
    const rows=state?.rows||[];
    const best=rows.find(j=>j.fit?.matched?.length);
    if(!rows.length){await send(id,'Todavía no tengo ofertas para comparar. Podemos buscar con otro puesto o ciudad.');return true;}
    if(!best){await send(id,'Tengo '+rows.length+' ofertas, pero no hay coincidencias de habilidades declaradas suficientes para recomendar una con fundamento. Puedes revisar la primera o actualizar tu perfil.');return true;}
+   state.focus=rows.indexOf(best);
    await send(id,'Revisaría primero la oferta '+(rows.indexOf(best)+1)+': '+best.title+'. Coincide con habilidades declaradas: '+best.fit.matched.join(', ')+'. Esto no garantiza contratación. Revisa los requisitos originales antes de decidir.');return true;
   }
   if(cmd.type==='resultDetail'){
    const j=state?.rows?.[cmd.index];
    if(!j){await send(id,'No tengo esa oferta en los resultados actuales. Elige un número de la última búsqueda.');return true;}
+   state.focus=cmd.index;
    await send(id,[j.title,[j.company,j.location,j.provider].filter(Boolean).join(' · '),j.salary?'Salario publicado: '+j.salary:'Salario no publicado',j.snippet?'Extracto del anuncio: '+j.snippet:'La fuente no proporcionó una descripción. Consulta el anuncio original.',j.fit?.matched?.length?'Habilidades declaradas que coinciden: '+j.fit.matched.join(', '):'',j.url,'Si te interesa, puedo preparar una candidatura privada.'].filter(Boolean).join('\n\n').slice(0,3900));return true;
   }
   if(cmd.type==='history'){const rows=connect.applications.list(id,g).slice(0,15);save(id,g,{kind:'history',refs:rows.map(r=>r.ref)});await send(id,rows.length?rows.map((r,i)=>(i+1)+'. '+r.job.title+' · '+r.job.provider+' · '+labels[r.status]).join('\n').slice(0,3500)+'\nEscribe «detalle externa 1» para revisar una candidatura.':'Todavía no tienes candidaturas externas.');return true;}

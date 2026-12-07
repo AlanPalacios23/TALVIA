@@ -125,3 +125,16 @@ test('saved employment goal resumes after a fresh chat without using old consent
  await restarted.handle(1,'g','Busca con mis preferencias',send);assert.equal(calls.length,0);
  await restarted.handle(1,'g','Sí, busca',send);assert.equal(calls[0].location,'Tala');assert.equal(calls[0].keywords,'Operador');
 });
+
+test('ambiguous references ask for clarification, focused follow-ups use actual results and comparisons never invent salary or prepare drafts',async()=>{
+ let prepared=0,calls=0;const messages=[];
+ const chat=openExternalChat({account:()=>true,sources:()=>[{provider:'Jooble',board:''}],applications:{prepare(){prepared++;}},search:async()=>{calls++;return {items:[{title:'Operador A',offerToken:'a',salary:'12000 MXN',url:'https://example.invalid/a'},{title:'Operador B',offerToken:'b',url:'https://example.invalid/b'}]};}},{preferences:()=>({})});
+ const send=async(_,m)=>messages.push(m);
+ await chat.handle(1,'g','Busca vacantes de operador en Guadalajara',send);await chat.handle(1,'g','Sí, busca',send);
+ await chat.handle(1,'g','Cuánto paga esa',send);assert.match(messages.at(-1),/A cuál oferta/);
+ await chat.handle(1,'g','Me interesa la segunda',send);assert.match(messages.at(-1),/Operador B/);
+ await chat.handle(1,'g','Cuánto paga',send);assert.match(messages.at(-1),/Salario no publicado/);
+ await chat.handle(1,'g','Prepara esa candidatura',send);assert.match(messages.at(-1),/preparar externa 2/);assert.equal(prepared,0);
+ await chat.handle(1,'g','Compara la primera con la segunda',send);assert.match(messages.at(-1),/12000 MXN/);assert.match(messages.at(-1),/no publicado/);assert.equal(calls,1);
+ await chat.handle(1,'g','Busca vacantes de ingeniero en Tala',send);assert.equal(await chat.handle(1,'g','Cuánto paga esa',send),false);
+});
