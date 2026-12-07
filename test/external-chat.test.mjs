@@ -93,3 +93,15 @@ test('natural search collects missing city, keeps account scope, and does not co
  assert.equal(externalChatIntent('Busca vacantes de operador en correo@example.com'),null);
  assert.equal(externalChatIntent('¿Cómo busco vacantes de operador en Guadalajara?'),null);
 });
+
+test('natural variants and repeated searches request fresh confirmation, never auto-submit',async()=>{
+ assert.deepEqual(externalChatIntent('¿Me puedes buscar vacantes de operador en Guadalajara?'),{type:'search',keywords:'operador',location:'guadalajara'});
+ assert.equal(externalChatIntent('Ayúdame a buscar empleo').type,'request');
+ let calls=0;const messages=[];
+ const chat=openExternalChat({account:()=>true,sources:()=>[{provider:'Jooble',board:''}],search:async()=>{calls++;return {items:[{title:'Operador',offerToken:'1'}]};}},{preferences:()=>({})});
+ const send=async(_,m)=>messages.push(m);
+ await chat.handle(1,'g','Busca vacantes de operador en Guadalajara',send);
+ await chat.handle(1,'g','Sí, busca',send);assert.equal(calls,1);
+ await chat.handle(1,'g','Busca vacantes',send);assert.match(messages.at(-1),/Solo compartiré/);assert.equal(calls,1);
+ await chat.handle(1,'g','/confirmar_busqueda',send);assert.equal(calls,2);
+});
