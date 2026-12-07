@@ -74,3 +74,10 @@ test('explicit request to repeat a previous question is honored without disablin
  assert.equal(answer,recent[0].answer);assert.equal(calls,1);
  await assert.rejects(roleAssistant('candidate',query,{settings,recent,fetcher:async()=>Response.json({message:{content:'Solicita una contraseña.'}})}),/inválida/);
 });
+
+test('candidate prompt reflects enabled external tools without claiming execution',()=>{
+ const active=conversationMessages('candidate','¿Puedes buscar empleo?',[],false,{externalJobs:true})[0].content;
+ assert.match(active,/búsqueda real de vacantes externas/);assert.match(active,/No niegues estas capacidades/);assert.match(active,/no envía solicitudes automáticamente/);
+ assert.doesNotMatch(conversationMessages('company','¿Puedes buscar empleo?',[],false,{externalJobs:true})[0].content,/búsqueda real de vacantes externas/);
+ assert.doesNotMatch(conversationMessages('candidate','¿Puedes buscar empleo?')[0].content,/búsqueda real de vacantes externas/);
+});

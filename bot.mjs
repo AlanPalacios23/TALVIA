@@ -65,7 +65,7 @@ async function naturalQuery(id,record,query,{explicit=false}={}){
   const stopTyping=startTyping(deadline=>api('sendChatAction',{chat_id:id,action:'typing'},deadline),{signal,current});
   try{
    const recent=explicit?[]:contextMemory.get(id,contextGeneration);
-   const answer=await roleAssistant(expectedRole,query,{signal,cloud,cloudOnly:process.env.AI_ENABLED!=='true',recent});
+   const answer=await roleAssistant(expectedRole,query,{signal,cloud,cloudOnly:process.env.AI_ENABLED!=='true',recent,externalJobs:expectedRole==='candidate'&&externalConnect.sources().length>0});
    stopTyping();
    if(!current())return;
    await send(id,answer,{inline_keyboard:[]});
@@ -102,7 +102,7 @@ async function handle(m){if(m.chat?.type!=='private'||!m.from||m.from.is_bot||m.
 async function routeMessage(m,id,text,record,role,ask){
  if(['/cancelar','cancelar','/olvidar_chat','/eliminar'].includes(text.trim().toLowerCase())){externalChat.clear(id);externalAlerts.clear(id);}
  if(role==='candidate'&&record?.consent===PRIVACY_VERSION&&await externalAlerts.handle(id,record.generation,text,(recipient,message)=>send(recipient,message,{inline_keyboard:[]}),{blocked:candidateChat.pending(id)}))return;
- if(role==='candidate'&&record?.consent===PRIVACY_VERSION&&await externalChat.handle(id,record.generation,text,(recipient,message)=>send(recipient,message,{inline_keyboard:[]}),{blocked:candidateChat.pending(id)}))return;
+ if(role==='candidate'&&record?.consent===PRIVACY_VERSION&&await externalChat.handle(id,record.generation,text,(recipient,message)=>{conversation.cancel(id);return send(recipient,message,{inline_keyboard:[]});},{blocked:candidateChat.pending(id)}))return;
  if(['/olvidar_chat','/cancelar','/ia desactivar'].includes(text))contextMemory.clear(id);
  if(text==='/ia desactivar'&&record?.consent===PRIVACY_VERSION&&conversationalRole(role))cloudConsent.clear(id,record.generation+':'+role);
 

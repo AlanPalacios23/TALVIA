@@ -67,3 +67,29 @@ test('cancelled or superseded external search never publishes stale results or r
  await chat.handle(1,'g','/empleo Python | Jalisco',send);n=messages.length;reject(Error('late'));await p;assert.equal(messages.length,n);
  p=chat.handle(1,'g','/confirmar_busqueda',send);resolve({items:[]});await p;assert.match(messages.at(-1),/No encontré ofertas/);
 });
+
+test('natural job conversation from operator feedback routes to real search adapter with explicit consent',async()=>{
+ let calls=0,prepared=0,now=1000;const messages=[];
+ const connect={account:()=>true,sources:()=>[{provider:'Jooble',board:''}],search:async(id,g,p)=>{calls++;assert.equal(id,1);assert.equal(g,'g');assert.equal(p.keywords,'operador de produccion');assert.equal(p.location,'guadalajara');assert.equal(p.confirm,true);return {items:[{title:'Operador de producción',provider:'Jooble',offerToken:'one',url:'https://mx.jooble.org/jdp/123'}]};},applications:{prepare:()=>{prepared++;return {job:{title:'Operador de producción'}};}}};
+ const chat=openExternalChat(connect,{preferences:()=>({})},{clock:()=>now}),send=async(_,m)=>messages.push(m);
+ assert.equal(await chat.handle(1,'g','Quiero que sea de operador de producción en Guadalajara',send),true);assert.match(messages.at(-1),/Jooble/);assert.equal(calls,0);
+ assert.equal(await chat.handle(1,'g','Si tengo experiencia en operador de producción y no tengo certificaciones',send),false);assert.equal(calls,0);
+ await chat.handle(1,'g','Bien ayúdame a buscarlas',send);assert.equal(calls,1);assert.match(messages.at(-1),/Operador de producción/);
+ await chat.handle(1,'g','Tu busca las vacantes y aplica por mi',send);assert.equal(prepared,0);assert.match(messages.at(-1),/no envío solicitudes automáticamente/);
+ await chat.handle(1,'g','Aplica a la vacante 1',send);assert.equal(prepared,1);assert.match(messages.at(-1),/No se ha enviado/);
+ chat.clear(1);await chat.handle(1,'g','Claro que si puedes',send);assert.match(messages.at(-1),/puesto y la ciudad/);assert.equal(calls,1);
+});
+test('natural search collects missing city, keeps account scope, and does not consent to unrelated messages',async()=>{
+ let calls=0,now=1000;const messages=[];
+ const connect={account:()=>true,sources:()=>[{provider:'Jooble',board:''}],search:async(id,g,p)=>{calls++;assert.equal(p.keywords,'operador de produccion');assert.equal(p.location,'Guadalajara');return {items:[]};}};
+ const chat=openExternalChat(connect,{preferences:()=>({})},{clock:()=>now}),send=async(_,m)=>messages.push(m);
+ await chat.handle(1,'g','Busca vacantes de operador de producción',send);assert.match(messages.at(-1),/ciudad/);
+ assert.equal(await chat.handle(2,'g2','Guadalajara',send),false);
+ await chat.handle(1,'g','Guadalajara',send);assert.match(messages.at(-1),/Solo compartiré/);assert.equal(calls,0);
+ assert.equal(await chat.handle(1,'g','Sí tengo experiencia',send),false);assert.equal(calls,0);
+ await chat.handle(1,'g','Sí, busca',send);assert.equal(calls,1);
+ await chat.handle(1,'g','Busca vacantes de operador de producción en Guadalajara',send);now+=16*60000;
+ await chat.handle(1,'g','/confirmar_busqueda',send);assert.equal(calls,1);
+ assert.equal(externalChatIntent('Busca vacantes de operador en correo@example.com'),null);
+ assert.equal(externalChatIntent('¿Cómo busco vacantes de operador en Guadalajara?'),null);
+});
