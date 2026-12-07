@@ -5,8 +5,9 @@ const topics=Object.freeze([
 ]);
 const byId=new Map(topics.map(t=>[t[0],t]));
 function norm(v){return String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();}
-function has(text,alias){const safe=alias.replace(/[.+]/g,'\\$&');return new RegExp('(?:^|[^\\p{L}\\p{N}_])'+safe+'(?:$|[^\\p{L}\\p{N}_])','u').test(norm(text));}
-function ids(text){return topics.filter(([, ,aliases])=>aliases.some(a=>has(text,a))).map(t=>t[0]);}
+const matchers=topics.map(([id,,aliases])=>[id,aliases.map(alias=>new RegExp('(?:^|[^\\p{L}\\p{N}_])'+alias.replace(/[.+]/g,'\\$&')+'(?:$|[^\\p{L}\\p{N}_])','u'))]);
+const exactAliases=new Set(topics.flatMap(([, ,aliases])=>aliases));
+function ids(text){const value=norm(text);return matchers.filter(([,patterns])=>patterns.some(p=>p.test(value))).map(([id])=>id);}
 const labels=a=>a.map(id=>byId.get(id)[1]);
 export function applicationFit(job,profile){
  const mentioned=ids([job?.title,job?.snippet].filter(Boolean).join('\n'));
@@ -15,9 +16,16 @@ export function applicationFit(job,profile){
  return {matched:labels(matched),notFound:labels(mentioned.filter(k=>!declared.includes(k))),matchedIds:matched,notice:'Coincidencias textuales entre la oferta y las habilidades declaradas. No verifican dominio ni representan una probabilidad de contratación. La descripción puede estar incompleta.'};
 }
 export function prioritizeSkills(skills,fit){
- const parts=String(skills||'').split('\n');
- const matched=new Set(fit.matchedIds);
- return [...parts.filter(line=>ids(line).some(k=>matched.has(k))),...parts.filter(line=>!ids(line).some(k=>matched.has(k)))].join('\n');
+ const original=String(skills||''),matched=new Set(fit.matchedIds);
+ const isMatch=line=>ids(line).some(k=>matched.has(k));
+ const ordered=parts=>[...parts.filter(isMatch),...parts.filter(line=>!isMatch(line))];
+ // Reorder a plain comma-separated list only if every entry is a catalog alias.
+ // Never split qualifications, prose, or compound descriptions.
+ if(!original.includes('\n')&&original.includes(',')){
+  const parts=original.split(',').map(x=>x.trim());
+  if(parts.every(x=>exactAliases.has(norm(x))))return ordered(parts).join(', ');
+ }
+ return ordered(original.split('\n')).join('\n');
 }
 export function applicationPdf(job,profile,{contact=false}={}){
  const fit=applicationFit(job,profile);

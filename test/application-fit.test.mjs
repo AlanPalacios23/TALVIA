@@ -23,3 +23,10 @@ test('skill matching respects Unicode letters and technical identifiers',()=>{
  const fit=applicationFit({title:'SQL Java C++ C# Python',snippet:''},{skills:'NoSQL, JavaScript, SQL_2026, xPython, ñSQL, C++, C#'});
  assert.deepEqual(fit.matched,['C#','C++']);assert.ok(fit.notFound.includes('SQL'));assert.ok(fit.notFound.includes('Java'));assert.ok(fit.notFound.includes('Python'));
 });
+test('adapted CV prioritizes simple comma lists while preserving qualifications and declared wording',()=>{
+ const fit=applicationFit({title:'SQL y Python'},{skills:'Excel, Python, SQL, Java'});
+ assert.equal(prioritizeSkills('Excel, Python, SQL, Java',fit),'Python, SQL, Excel, Java');
+ assert.equal(prioritizeSkills('Excel, Python, en formación, SQL',fit),'Excel, Python, en formación, SQL');
+ assert.equal(prioritizeSkills('Excel\nPython en formación\nSQL',fit),'Python en formación\nSQL\nExcel');
+ assert.equal(prioritizeSkills('Excel, Python avanzado',fit),'Excel, Python avanzado');
+});

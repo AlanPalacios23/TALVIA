@@ -3,7 +3,7 @@ export function createConversationRuntime({clock=Date.now,cooldownMs=30000}={}){
  let task=null,blockedUntil=0;
  function canFollow(id,scope){
   return !!(scope && task?.id===String(id) && task.scope===scope &&
-   !task.controller.signal.aborted && !task.next && task.accepting);
+   !task.controller.signal.aborted && !task.next && task.accepting && task.eligible());
  }
  return {
   state(){const now=clock();return task?{status:'busy'}:now<blockedUntil?{status:'cooldown',retryMs:blockedUntil-now}:{status:'ready'};},
@@ -13,7 +13,7 @@ export function createConversationRuntime({clock=Date.now,cooldownMs=30000}={}){
   follow(id,scope,work){if(!canFollow(id,scope))return false;task.next=work;return true;},
   start(id,work,{eligible=()=>true,onError=async()=>{},scope=null}={}){
    if(!this.available())return null;
-   const t={id:String(id),controller:new AbortController(),scope,next:null,accepting:true};
+   const t={id:String(id),controller:new AbortController(),scope,next:null,accepting:true,eligible};
    task=t;
    const current=()=>task===t&&!t.controller.signal.aborted&&eligible();
    return (async()=>{

@@ -51,3 +51,9 @@ test('cancel, revoked access and provider failure each discard the waiting turn'
   assert.equal(runtime.state().status,reason==='outage'?'cooldown':'ready');
  }
 });
+test('revoked session cannot enqueue a new follow-up while the previous request is still in flight',async()=>{
+ const r=createConversationRuntime();let eligible=true,release,delivered=false;
+ const running=r.start(7,async()=>{await new Promise(done=>release=done);},{scope:'grant',eligible:()=>eligible});
+ eligible=false;assert.equal(r.canFollow(7,'grant'),false);assert.equal(r.follow(7,'grant',()=>{delivered=true;}),false);
+ release();await running;assert.equal(delivered,false);assert.equal(r.state().status,'ready');
+});
