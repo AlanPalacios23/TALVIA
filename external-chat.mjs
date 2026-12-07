@@ -42,7 +42,8 @@ export function openExternalChat(connect,agent,{clock=Date.now}={}){
    const q=norm(text).replace(/^[¿¡]+|[?!.]+$/g,'').trim();
    const pick=q.match(/^(?:(?:busca(?:me)?|buscar|revisa|consulta|prueba|ahora|tambien|mejor)\s+en|cambia (?:la )?fuente a)\s+(jooble|greenhouse|lever)(?:\s+([a-z0-9_-]{1,80}))?$/);
    const providers={jooble:'Jooble',greenhouse:'Greenhouse',lever:'Lever'};
-   if(pick)cmd={type:'source',provider:providers[pick[1]],board:pick[2]||''};
+   if(/^(?:(?:busca(?:me)?|buscar|revisa|consulta|prueba)\s+en\s+)?(?:todas las fuentes|todos los proveedores|jooble[,]? greenhouse y lever)$/.test(q)||/^(?:busca(?:me)?|consulta|prueba)\s+en\s+(?:todas|todos)$/.test(q))cmd={type:'allSources'};
+   else if(pick)cmd={type:'source',provider:providers[pick[1]],board:pick[2]||''};
    else if(state?.kind==='sourceChoice'&&/^[a-z0-9_-]{1,80}$/.test(q)&&connect.sources().some(s=>s.provider===state.provider&&s.board===q))cmd={type:'source',provider:state.provider,board:q};
   }
   if(!cmd&&['collect','preview','results'].includes(state?.kind)&&canInterpret(text)){
@@ -70,6 +71,12 @@ export function openExternalChat(connect,agent,{clock=Date.now}={}){
   }
   if(!cmd)return false;
   if(blocked){await send(id,'Termina o cancela la acción pendiente con /cancelar antes de buscar otras vacantes.');return true;}
+  if(cmd.type==='allSources'){
+   const prior=state?.query,all=connect.sources();
+   if(!prior){await send(id,'Dime el puesto y la ciudad primero. Después puedo consultar varias fuentes en una sola búsqueda.');return true;}
+   if(!all.length||all.length>6){await send(id,'Para mantener la búsqueda acotada, elige un proveedor concreto.');return true;}
+   cmd={type:'search',keywords:prior.keywords,location:prior.location,batch:all};
+  }
   if(cmd.type==='source'){
    const configured=connect.sources().filter(s=>s.provider===cmd.provider);
    if(!configured.length){await send(id,cmd.provider+' no está disponible ahora. Puedes usar otra fuente habilitada.');return true;}
@@ -108,13 +115,34 @@ export function openExternalChat(connect,agent,{clock=Date.now}={}){
    const pending={...state,kind:'searching'};states.set(String(id),pending);
    const stillPending=()=>current(id,g)===pending&&!!connect.account(id,g);
    try{
-    const found=await connect.search(id,g,{...state.query,...state.source,confirm:true});
+    let found,coverage='';
+    if(state.batch){
+     const groups=[],failed=[];
+     for(const source of state.batch){
+      if(!stillPending())return true;
+      if(!connect.sources().some(s=>s.provider===source.provider&&s.board===source.board)){failed.push(source);continue;}
+      try{const result=await connect.search(id,g,{...state.query,...source,confirm:true});groups.push({source,items:result.items});}
+      catch{failed.push(source);}
+     }
+     if(!stillPending())return true;
+     if(!groups.length)throw Error('Fuentes no disponibles');
+     const seen=new Set(),items=[];
+     // Interleave sources; do not let one provider hide the others.
+     for(let i=0;i<5&&items.length<5;i++)for(const group of groups){
+      const j=group.items[i];if(!j||items.length>=5)continue;
+      const key=j.url||j.offerToken;if(seen.has(key))continue;seen.add(key);items.push(j);
+     }
+     const label=s=>s.provider+(s.board?' · '+s.board:'');
+     coverage='Consulté '+groups.length+' de '+state.batch.length+' fuentes. '+(failed.length?'No disponibles: '+failed.map(label).join(', ')+'. ':'')+'Muestro hasta cinco resultados, no el total del mercado.';
+     found={items};
+    }else found=await connect.search(id,g,{...state.query,...state.source,confirm:true});
     if(!stillPending())return true;
     const rows=found.items.slice(0,5);save(id,g,{kind:'results',tokens:rows.map(r=>r.offerToken),rows:structuredClone(rows),query:state.query,source:state.source});
+    if(coverage)await send(id,coverage);
     if(!rows.length){await send(id,'No encontré ofertas en esta consulta. Prueba otra ubicación o puesto, o cambia la fuente en la Mini App.');return true;}
     const blocks=rows.map((j,i)=>[(i+1)+'. '+j.title,[j.company,j.location,j.provider].filter(Boolean).join(' · '),j.salary||'Salario no publicado',j.fit?.matched?.length?'Coincidencias: '+j.fit.matched.join(', '):'',...(j.preferenceNotes||[]),j.url].filter(Boolean).join('\n'));
     let page='';for(const block of blocks){if(page&&page.length+block.length+2>3400){await send(id,page);page='';}page+=(page?'\n\n':'')+block;}if(page)await send(id,page+'\n\nEscribe «preparar externa 1» para crear un borrador privado, sin enviarlo.');return true;
-   }catch{if(stillPending()){states.set(String(id),state);await send(id,'La fuente externa no está disponible o alcanzó su límite. Cuando esté disponible, escribe /confirmar_busqueda para reintentar la misma consulta o /cancelar.');}return true;}
+   }catch{if(stillPending()){states.set(String(id),state);await send(id,'La fuente externa no está disponible o alcanzó su límite. Puedes cambiar de proveedor sin repetir el puesto y la ciudad, o usar /confirmar_busqueda para reintentar la misma consulta o /cancelar.');}return true;}
   }
   clear(id);
   const sources=connect.sources();if(!sources.length){await send(id,'Las fuentes externas aún no están habilitadas.');return true;}
@@ -128,6 +156,10 @@ export function openExternalChat(connect,agent,{clock=Date.now}={}){
    save(id,g,{kind:'collect',keywords:safeKeywords,location:safeLocation});
    await send(id,safeKeywords?'Entendido: '+safeKeywords+'. ¿En qué ciudad quieres buscar? Puedes responder «en Guadalajara», por ejemplo.':safeLocation?'Perfecto, en '+safeLocation+'. ¿Qué puesto te interesa?':'Puedo buscar vacantes reales. Dime el puesto y la ciudad, por ejemplo «Busca vacantes de operador de producción en Guadalajara».');
    return true;
+  }
+  if(cmd.batch){
+   save(id,g,{kind:'preview',query,batch:cmd.batch});
+   await send(id,'Buscaré '+query.keywords+' — '+query.location+' en '+cmd.batch.map(s=>s.provider+(s.board?' · '+s.board:'')).join(', ')+'. Solo compartiré estos dos términos con Jooble si está en la lista; las bolsas ATS se filtran localmente. No enviaré tu CV. Responde «sí, busca» para autorizar todas estas consultas o /cancelar.');return true;
   }
   const preferred=cmd.source||state?.source;
   const source=(preferred&&sources.find(s=>s.provider===preferred.provider&&s.board===preferred.board))||sources.find(s=>s.provider==='Jooble')||sources[0];

@@ -70,3 +70,24 @@ test('conversation changes source using configured boards and a new consent with
  await chat.handle(1,'g','Sí, busca',send);assert.equal(calls[2].board,'clara');assert.equal(calls[2].location,'Tala');
  await chat.handle(1,'g','Busca en Lever',send);assert.match(messages.at(-1),/Lever · coupa/);assert.equal(calls.length,3);
 });
+
+test('explicit multisource search is confirmed, bounded, deduplicated and tolerates partial outages',async()=>{
+ const sources=[{provider:'Jooble',board:''},{provider:'Greenhouse',board:'clara'},{provider:'Lever',board:'coupa'}],calls=[],messages=[];
+ const chat=openExternalChat({account:()=>true,sources:()=>sources,search:async(_,g,p)=>{
+  calls.push(p);if(p.provider==='Greenhouse')throw Error('offline');
+  return {items:[{title:p.provider+' A',offerToken:p.provider+'1',url:'https://example.invalid/same'},{title:p.provider+' B',offerToken:p.provider+'2',url:'https://example.invalid/'+p.provider}]};
+ }},{preferences:()=>({})});
+ const send=async(_,m)=>messages.push(m);
+ await chat.handle(1,'g','Busca vacantes de operador en Guadalajara',send);
+ await chat.handle(1,'g','Busca en todas las fuentes',send);assert.equal(calls.length,0);assert.match(messages.at(-1),/Jooble, Greenhouse · clara, Lever · coupa/);
+ await chat.handle(1,'g','Sí, busca',send);assert.equal(calls.length,3);assert.ok(calls.every(p=>p.confirm&&p.keywords==='operador'));
+ assert.match(messages.at(-2),/Consulté 2 de 3 fuentes/);assert.match(messages.at(-2),/No disponibles: Greenhouse/);
+ assert.match(messages.at(-1),/Lever B/);assert.equal(messages.at(-1).match(/https:\/\/example.invalid\/same/g).length,1);
+});
+test('cancelled batch stops additional source calls and does not publish results',async()=>{
+ let resolve;const calls=[],messages=[];
+ const chat=openExternalChat({account:()=>true,sources:()=>[{provider:'Jooble',board:''},{provider:'Lever',board:'coupa'}],search:async(_,g,p)=>{calls.push(p);return new Promise(r=>{resolve=r;});}},{preferences:()=>({})});
+ const send=async(_,m)=>messages.push(m);
+ await chat.handle(1,'g','Busca vacantes de operador en Guadalajara',send);await chat.handle(1,'g','Busca en todas las fuentes',send);
+ const pending=chat.handle(1,'g','Sí, busca',send);chat.clear(1);const n=messages.length;resolve({items:[]});await pending;assert.equal(calls.length,1);assert.equal(messages.length,n);
+});
