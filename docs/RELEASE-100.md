@@ -29,3 +29,6 @@ En la Mini App, el acceso al siguiente campo del perfil tiene en cuenta los dato
 
 ## Ronda de perfeccionamiento 4
 Se refuerza la coincidencia literal de tecnologías con límites Unicode y se devuelve únicamente la representación validada de la vacante externa. Greenhouse y Lever rechazan respuestas demasiado grandes o con UTF-8 inválido. El centro de talento distingue identidad, puesto y etapa de cada candidatura; si falla la consulta retira los datos anteriores y ofrece reintento sin conservar expedientes obsoletos. El asistente permite repetir voluntariamente una pregunta previa cuando el usuario lo solicita, manteniendo los filtros de contenido.
+
+## Ronda de perfeccionamiento 5
+El CV adaptado prioriza listas simples de habilidades sin separar ni alterar niveles, calificativos o frases. La comparación reutiliza expresiones Unicode compiladas. Una sesión revocada no puede poner nuevos mensajes de IA en espera. Expediente 360 muestra métricas de constancias y candidaturas y apartados de autorización independientes; las postulaciones externas tienen filtro local por estado y descartan el material anterior antes de solicitar un detalle. Ninguna modificación habilita envío externo automático ni cobros reales.

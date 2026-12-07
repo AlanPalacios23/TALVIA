@@ -83,3 +83,19 @@ test('pipeline failure clears stale candidates and exposes retry outside the hid
  await assert.rejects(page(true),/Sin conexión/);assert.equal(nodes.pipeline.hidden,true);assert.equal(nodes['pipeline-unavailable'].hidden,false);assert.equal(nodes['pipeline-list'].cleared,true);assert.equal(sandbox.pipelineCursor,null);
  sandbox.api=async()=>{throw Error('La sesión cambió');};await assert.rejects(page(),/sesión cambió/);assert.equal(nodes['pipeline-unavailable'].hidden,true);
 });
+test('dossier overview counts only currently available grants and separates per-candidature consent',()=>{
+ const begin=js.indexOf('function dossierSummary('),end=js.indexOf('async function dossierPage(',begin);
+ const summary=vm.runInNewContext(js.slice(begin,end)+';dossierSummary');
+ const data={documents:[{status:'pending'},{status:'reviewed'}],submissions:[{available:true,shared:{fields:{},documents:[]}},{available:true,shared:{fields:{languages:'English'},documents:[]}},{available:false,shared:{fields:{languages:'English'},documents:[{}]}}]};
+ assert.deepEqual(Array.from(summary(data),x=>x[1]),[2,1,2,1]);
+ assert.match(html,/id="dossier-summary"/);assert.match(js,/className='review-card dossier-submission'/);
+});
+test('external history filters locally by state and clears prior material before a failed detail request',async()=>{
+ const start=js.indexOf('function filterExternalHistory('),end=js.indexOf('function renderExternalHistory(',start);
+ const filter=vm.runInNewContext(js.slice(start,end)+';filterExternalHistory');
+ const items=[{status:'prepared'},{status:'closed'}];assert.equal(filter(items,'closed').length,1);assert.equal(filter(items,'').length,2);
+ const a=js.indexOf('async function externalDraft(ref)'),b=js.indexOf("$('external-refresh').onclick",a);
+ const root={hidden:false,replaceChildren(){this.cleared=true;}};let cleared=false;
+ const draft=vm.runInNewContext(js.slice(a,b)+';externalDraft',{$:()=>root,clearExternalPdf(){cleared=true;},api:async()=>{throw Error('Sin conexión');}});
+ await assert.rejects(draft('fixture'),/Sin conexión/);assert.equal(root.hidden,true);assert.equal(root.cleared,true);assert.equal(cleared,true);
+});
