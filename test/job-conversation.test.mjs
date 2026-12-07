@@ -42,3 +42,16 @@ test('local multi-turn collection accepts job and city independently and correct
  await chat.handle(1,'g','Mejor en Tala',send);assert.match(messages.at(-1),/Tala/);assert.equal(calls,0);
  await chat.handle(1,'g','Sí, busca',send);assert.equal(calls,1);
 });
+
+test('candidate asks about actual search results without another provider call or invented salary',async()=>{
+ let calls=0;const messages=[];
+ const chat=openExternalChat({account:()=>true,sources:()=>[{provider:'Jooble',board:''}],search:async()=>{calls++;return {items:[{title:'Operador A',offerToken:'a',provider:'Jooble',snippet:'Turno diurno',url:'https://mx.jooble.org/jdp/1'},{title:'Operador B',offerToken:'b',provider:'Jooble',salary:'12000 MXN',fit:{matched:['Montaje']},url:'https://mx.jooble.org/jdp/2'}]};}},{preferences:()=>({})});
+ const send=async(_,m)=>messages.push(m);
+ await chat.handle(1,'g','Busca vacantes de operador en Guadalajara',send);
+ await chat.handle(1,'g','Sí, busca',send);assert.equal(calls,1);
+ await chat.handle(1,'g','¿Cuál me recomiendas?',send);assert.match(messages.at(-1),/oferta 2: Operador B/);assert.match(messages.at(-1),/Montaje/);
+ await chat.handle(1,'g','¿Cuánto paga la primera?',send);assert.match(messages.at(-1),/Salario no publicado/);
+ await chat.handle(1,'g','Dame los requisitos de la vacante 2',send);assert.match(messages.at(-1),/12000 MXN/);
+ assert.equal(await chat.handle(2,'g2','¿Cuál me recomiendas?',send),false);
+ assert.equal(calls,1);
+});
