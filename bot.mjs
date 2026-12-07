@@ -117,7 +117,9 @@ async function routeMessage(m,id,text,record,role,ask){
   const status=candidateStatus(id,record,action,{agent,external:externalConnect});if(status!==null)return send(id,status);
   if(candidateChat.pending(id))return send(id,'Termina o cancela la acción pendiente con /cancelar antes de iniciar otra.');
   const aliases={dossier:'mi expediente',memory:'mi memoria',cv:'/cv',externalHistory:'/postulaciones_externas',internalHistory:'mis postulaciones'};
-  if(Object.hasOwn(aliases,action))text=aliases[action];
+  if(['dossier','memory','internalHistory'].includes(action)){
+   if(await candidateChat.handle(id,aliases[action],(recipient,message)=>send(recipient,message)))return;
+  }else if(Object.hasOwn(aliases,action))text=aliases[action];
  }
  if(['/cancelar','cancelar','/olvidar_chat','/eliminar','/ia nube desactivar','/ia desactivar'].includes(text.trim().toLowerCase())){externalChat.clear(id);externalAlerts.clear(id);}
  if(role==='candidate'&&record?.consent===PRIVACY_VERSION&&await externalAlerts.handle(id,record.generation,text,(recipient,message)=>send(recipient,message,{inline_keyboard:[]}),{blocked:candidateChat.pending(id)}))return;

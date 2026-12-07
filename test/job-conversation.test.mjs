@@ -55,3 +55,18 @@ test('candidate asks about actual search results without another provider call o
  assert.equal(await chat.handle(2,'g2','¿Cuál me recomiendas?',send),false);
  assert.equal(calls,1);
 });
+
+test('conversation changes source using configured boards and a new consent without repeating the query',async()=>{
+ const calls=[],messages=[];
+ const sources=[{provider:'Jooble',board:''},{provider:'Greenhouse',board:'clara'},{provider:'Greenhouse',board:'techholding'},{provider:'Lever',board:'coupa'}];
+ const chat=openExternalChat({account:()=>true,sources:()=>sources,search:async(_,g,p)=>{calls.push(p);return {items:[]};}},{preferences:()=>({})});
+ const send=async(_,m)=>messages.push(m);
+ await chat.handle(1,'g','Busca vacantes de operador en Guadalajara',send);
+ await chat.handle(1,'g','Sí, busca',send);assert.equal(calls.length,1);
+ await chat.handle(1,'g','Ahora en Greenhouse',send);assert.match(messages.at(-1),/clara, techholding/);
+ await chat.handle(1,'g','clara',send);assert.match(messages.at(-1),/Greenhouse · clara/);assert.equal(calls.length,1);
+ await chat.handle(1,'g','Sí, busca',send);assert.equal(calls.length,2);assert.equal(calls[1].provider,'Greenhouse');assert.equal(calls[1].board,'clara');assert.equal(calls[1].keywords,'operador');assert.equal(calls[1].location,'guadalajara');
+ await chat.handle(1,'g','Mejor en Tala',send);assert.match(messages.at(-1),/Greenhouse · clara/);
+ await chat.handle(1,'g','Sí, busca',send);assert.equal(calls[2].board,'clara');assert.equal(calls[2].location,'Tala');
+ await chat.handle(1,'g','Busca en Lever',send);assert.match(messages.at(-1),/Lever · coupa/);assert.equal(calls.length,3);
+});
