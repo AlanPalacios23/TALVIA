@@ -29,7 +29,7 @@ import {requirePdfScan,pdfScanEnabled} from './pdf-scan.mjs';
 import {credentialDigest} from './dossier.mjs';
 import {isGreeting,roleWelcome,roleAssistant,CoachingReplyError} from './role-assistant.mjs';
 import {operationAnswer} from './role-operations.mjs';
-import {assistantAction,capabilityAnswer,candidateStatus} from './assistant-actions.mjs';
+import {assistantAction,capabilityAnswer,candidateStatus,memoryProposal} from './assistant-actions.mjs';
 import {voiceSettings,voiceNotice,checkVoiceEngine,validateVoice,downloadVoice,transcribeVoice,createVoicePractice} from './voice-practice.mjs';
 import {speechSettings,synthesizeQuestion,sendSpokenQuestion,synthesizeAdvice,sendSpokenAdvice} from './voice-output.mjs';
 import {voiceAdviceEnabled,adviceNotice,allowedTranscript,coachVoice,spokenAdviceEnabled} from './voice-coach.mjs';
@@ -111,10 +111,20 @@ async function handle(m){if(m.chat?.type!=='private'||!m.from||m.from.is_bot||m.
  finally{if(!continuesConversation)conversation.cancel(id);}
 }
 async function routeMessage(m,id,text,record,role,ask){
+ const memory=role==='candidate'&&record?.consent===PRIVACY_VERSION?memoryProposal(text):null;
+ if(memory&&await candidateChat.proposeMemory(id,memory.field,memory.value,(recipient,message)=>send(recipient,message)))return;
  const action=record?.consent===PRIVACY_VERSION?assistantAction(text,role):null;
  if(action==='capabilities')return send(id,capabilityAnswer(role,{sources:role==='candidate'?externalConnect.sources():[],cvAnalysis:process.env.CV_ANALYSIS_ENABLED==='true'}));
  if(role==='candidate'&&action){
-  const status=candidateStatus(id,record,action,{agent,external:externalConnect});if(status!==null)return send(id,status);
+  const status=candidateStatus(id,record,action,{agent,external:externalConnect});
+  if(typeof status==='string')return send(id,status);
+  if(action==='continuePlan'&&status){
+   if(candidateChat.pending(id))return send(id,'Termina o cancela el paso pendiente antes de continuar.');
+   if(!status.next)return send(id,status.message);
+   if(status.next==='/empleo')return externalChat.handle(id,record.generation,status.next,(recipient,message)=>send(recipient,message),{blocked:false});
+   if(status.next!=='/cv')return candidateChat.handle(id,status.next,(recipient,message)=>send(recipient,message));
+   text='/cv';
+  }
   if(candidateChat.pending(id))return send(id,'Termina o cancela la acción pendiente con /cancelar antes de iniciar otra.');
   const aliases={dossier:'mi expediente',memory:'mi memoria',cv:'/cv',externalHistory:'/postulaciones_externas',internalHistory:'mis postulaciones'};
   if(['dossier','memory','internalHistory'].includes(action)){

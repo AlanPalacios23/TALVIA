@@ -3,12 +3,22 @@ import {canInterpret} from './chat-consent.mjs';
 import {isPilot,PRIVACY_VERSION} from './core.mjs';
 import {roleFor} from './roles.mjs';
 import {missingFields,memoryFields} from './professional-memory.mjs';
+import {careerPlan,planText} from './career-plan.mjs';
 const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/^[¿¡]+|[?!.]+$/g,'').trim().replace(/\s+/g,' ');
+export function memoryProposal(text){
+ if(!canInterpret(text))return null;
+ const m=text.trim().match(/^(?:recuerda|guarda|anota)\s+(?:que\s+)?(?:mi\s+)?(puesto|experiencia|habilidades(?: técnicas| tecnicas)?|estudios|idiomas|disponibilidad)\s*:\s*(.+)$/iu);
+ if(!m||!canInterpret(m[2]))return null;
+ const keys={puesto:'headline',experiencia:'experience',habilidades:'skills','habilidades tecnicas':'skills',estudios:'education',idiomas:'languages',disponibilidad:'availability'};
+ const field=keys[norm(m[1])];return field?{field,value:m[2].trim()}:null;
+}
 export function assistantAction(text,role){
  if(!canInterpret(text))return null;
  const q=norm(text);
  if(/^(?:quien eres|que puedes hacer(?: por mi)?|en que me puedes ayudar|cuales son tus funciones|como puedes ayudarme|que sabes hacer|que funciones tienes)$/.test(q))return 'capabilities';
  if(role!=='candidate')return null;
+ if(/^(?:ayudame a organizar mi busqueda de empleo|hazme un plan para encontrar trabajo|mi plan de empleo|que hago ahora|que sigue en mi busqueda|por donde empiezo a buscar trabajo)$/.test(q))return 'careerPlan';
+ if(/^(?:continuar mi plan|continua mi plan|sigamos con mi plan)$/.test(q))return 'continuePlan';
  if(/^(?:que me falta (?:en|para completar) mi perfil|como esta mi perfil|revisa (?:el estado de )?mi perfil|que campos me faltan|mi perfil esta completo|que me falta para buscar empleo)$/.test(q))return 'profileStatus';
  if(/^(?:como van mis candidaturas|como van mis postulaciones|como va mi busqueda de empleo|dame un resumen de mis postulaciones|cuantas (?:postulaciones|candidaturas) tengo|en que estado estan mis (?:postulaciones|candidaturas))$/.test(q))return 'applicationStatus';
  if(/^(?:puedes (?:mostrarme|consultar) mi expediente|muestrame mi expediente|como esta mi expediente|consulta mi expediente|mi genia 360)$/.test(q))return 'dossier';
@@ -30,6 +40,10 @@ export function capabilityAnswer(role,{sources=[],cvAnalysis=false}={}){
 }
 export function candidateStatus(id,record,action,{agent,external,env=process.env}={}){
  if(!isPilot(id)||record?.consent!==PRIVACY_VERSION||roleFor(id,record)!=='candidate'||!record.generation)return null;
+ if(action==='careerPlan'||action==='continuePlan'){
+  const steps=careerPlan({profile:record.profile||{},preferences:agent.preferences(id,record.generation),internal:agent.own(id,record.generation),external:external.applications.list(id,record.generation),sources:external.sources()});
+  return action==='careerPlan'?planText(steps):{next:steps[0].action,message:steps[0].text};
+ }
  if(action==='profileStatus'){
   const missing=missingFields(record.profile||{}),nameMissing=!String(record.profile?.name||'').trim();
   const todo=[...(nameMissing?['Nombre']:[]),...missing.map(k=>memoryFields[k].label)];

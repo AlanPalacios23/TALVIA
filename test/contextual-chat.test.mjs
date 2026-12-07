@@ -14,3 +14,17 @@ test('unsafe trailing context cannot displace recent safe professional exchanges
  const turns=[{query:'Aprender SQL',answer:'Practica consultas.'},{query:'correo@example.com',answer:'No incluir.'},{query:'Python',answer:'Construye una API.'}];
  assert.deepEqual(contextPayload(turns,[],2).recent.map(t=>t.query),['Aprender SQL','Python']);
 });
+
+test('explicit natural memory proposal uses existing reviewed persistent profile and rejects stale or cross-account confirmation',async()=>{
+ const d=mkdtempSync(join(tmpdir(),'genia-memory-'));const s=openStore(d),old={PILOT_IDS:process.env.PILOT_IDS,ADMIN_IDS:process.env.ADMIN_IDS,OPEN_REGISTRATION:process.env.OPEN_REGISTRATION};
+ Object.assign(process.env,{PILOT_IDS:'1,2',ADMIN_IDS:'',OPEN_REGISTRATION:'false'});
+ try{const j=openJobs(s.db),a=openAgent(s.db,j),c=openCandidateChat(s.db,s,j,a);for(const id of [1,2]){s.consent(id,'0.1');s.selectRole(id,'candidate');}
+ const out=[],send=async(_,v)=>out.push(v);
+ await c.proposeMemory(1,'skills','Montaje electrónico',send);let code=out.at(-1).match(/\/confirmar ([a-f0-9]+)/)[1];
+ assert.ok(!s.get(1).profile.skills);await c.handle(2,'/confirmar '+code,send);assert.ok(!s.get(2).profile.skills);
+ await c.handle(1,'/confirmar '+code,send);assert.equal(s.get(1).profile.skills,'Montaje electrónico');
+ await c.proposeMemory(1,'skills','SQL',send);code=out.at(-1).match(/\/confirmar ([a-f0-9]+)/)[1];s.profile(1,{...s.get(1).profile,city:'Tala'});
+ await c.handle(1,'/confirmar '+code,send);assert.equal(s.get(1).profile.skills,'Montaje electrónico');
+ assert.equal(await c.proposeMemory(1,'contact','correo@example.com',send),false);
+ }finally{s.db.close();for(const [k,v] of Object.entries(old))if(v===undefined)delete process.env[k];else process.env[k]=v;rmSync(d,{recursive:true,force:true});}
+});
