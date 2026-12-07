@@ -127,10 +127,10 @@ async function routeMessage(m,id,text,record,role,ask){
  if(role==='candidate'&&action){
   const status=candidateStatus(id,record,action,{agent,external:externalConnect});
   if(typeof status==='string')return send(id,status);
-  if(action==='continuePlan'&&status){
+  if((action==='continuePlan'||action.startsWith('planStep:'))&&status){
    if(candidateChat.pending(id))return send(id,'Termina o cancela el paso pendiente antes de continuar.');
    if(!status.next)return send(id,status.message);
-   if(status.next==='/empleo')return externalChat.handle(id,record.generation,status.next,(recipient,message)=>send(recipient,message),{blocked:false});
+   if(['/empleo','mis postulaciones externas'].includes(status.next))return externalChat.handle(id,record.generation,status.next,(recipient,message)=>send(recipient,message),{blocked:false});
    if(status.next!=='/cv')return candidateChat.handle(id,status.next,(recipient,message)=>send(recipient,message));
    text='/cv';
   }

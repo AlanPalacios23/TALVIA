@@ -14,3 +14,13 @@ test('evaluator detects capability denials, missing semantic grounding and incom
  const r=await evaluateConversation({answer:async()=>{throw Error('secret');},interpret:async()=>({keywords:'ingeniero',location:'Madrid'})});
  assert.equal(r.structuralPass,false);assert.equal(r.contextSignalsObserved,0);assert.doesNotMatch(JSON.stringify(r),/secret|Madrid/);
 });
+
+test('review is explicitly opt-in, synthetic only, and repetitions are measured separately',async()=>{
+ const answer=async()=> 'Destaca tu experiencia en montaje y practica SQL.';
+ const interpret=async()=>({keywords:'operador de producción',location:'Guadalajara'});
+ const standard=await evaluateConversation({answer,interpret});
+ assert.equal(standard.syntheticReview,undefined);assert.ok(standard.results[0].repeatedTurns>0);
+ const review=await evaluateConversation({answer,interpret,includeSyntheticTranscript:true});
+ assert.equal(review.syntheticReview.length,4);assert.equal(review.syntheticReview[0].turns.length,3);
+ assert.match(review.syntheticReview[0].turns[0].query,/operador de producción/);assert.equal(review.manualQualityReviewRequired,true);
+});
