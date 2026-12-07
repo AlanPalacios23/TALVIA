@@ -33,7 +33,7 @@ export function openExternalChat(connect,agent,{clock=Date.now}={}){
  function save(id,g,state){for(const [k,v] of states)if(v.until<=clock())states.delete(k);states.delete(String(id));while(states.size>=200)states.delete(states.keys().next().value);states.set(String(id),{...state,g,until:clock()+ttl});}
  const clear=id=>states.delete(String(id));
  const labels={prepared:'Preparada · sin enviar',sent_declared:'Envío registrado por ti',interview_declared:'Entrevista registrada por ti',closed:'Cerrada'};
- async function handle(id,g,text,send,{blocked=false,proposal=null}={}){
+ async function handle(id,g,text,send,{blocked=false,proposal=null,defer=false}={}){
   if(!connect.account(id,g))return false;
   const state=current(id,g);
   // Semantic proposals may only open a fresh preview; they cannot confirm or prepare.
@@ -114,7 +114,7 @@ export function openExternalChat(connect,agent,{clock=Date.now}={}){
    if(state?.kind!=='preview'){await send(id,'No hay una búsqueda pendiente. Escribe /empleo para comenzar.');return true;}
    const pending={...state,kind:'searching'};states.set(String(id),pending);
    const stillPending=()=>current(id,g)===pending&&!!connect.account(id,g);
-   try{
+   const run=async()=>{try{
     let found,coverage='';
     if(state.batch){
      const groups=[],failed=[];
@@ -138,11 +138,15 @@ export function openExternalChat(connect,agent,{clock=Date.now}={}){
     }else found=await connect.search(id,g,{...state.query,...state.source,confirm:true});
     if(!stillPending())return true;
     const rows=found.items.slice(0,5);save(id,g,{kind:'results',tokens:rows.map(r=>r.offerToken),rows:structuredClone(rows),query:state.query,source:state.source});
-    if(coverage)await send(id,coverage);
-    if(!rows.length){await send(id,'No encontré ofertas en esta consulta. Prueba otra ubicación o puesto, o cambia la fuente en la Mini App.');return true;}
+    const delivered=current(id,g);
+    const publish=async message=>{if(current(id,g)===delivered&&connect.account(id,g))await send(id,message);};
+    if(coverage)await publish(coverage);
+    if(!rows.length){await publish('No encontré ofertas en esta consulta. Prueba otra ubicación o puesto, o cambia la fuente en la Mini App.');return true;}
     const blocks=rows.map((j,i)=>[(i+1)+'. '+j.title,[j.company,j.location,j.provider].filter(Boolean).join(' · '),j.salary||'Salario no publicado',j.fit?.matched?.length?'Coincidencias: '+j.fit.matched.join(', '):'',...(j.preferenceNotes||[]),j.url].filter(Boolean).join('\n'));
-    let page='';for(const block of blocks){if(page&&page.length+block.length+2>3400){await send(id,page);page='';}page+=(page?'\n\n':'')+block;}if(page)await send(id,page+'\n\nEscribe «preparar externa 1» para crear un borrador privado, sin enviarlo.');return true;
-   }catch{if(stillPending()){states.set(String(id),state);await send(id,'La fuente externa no está disponible o alcanzó su límite. Puedes cambiar de proveedor sin repetir el puesto y la ciudad, o usar /confirmar_busqueda para reintentar la misma consulta o /cancelar.');}return true;}
+    let page='';for(const block of blocks){if(page&&page.length+block.length+2>3400){await publish(page);page='';}page+=(page?'\n\n':'')+block;}if(page)await publish(page+'\n\nEscribe «preparar externa 1» para crear un borrador privado, sin enviarlo.');return true;
+   }catch{if(stillPending()){states.set(String(id),state);await send(id,'La fuente externa no está disponible o alcanzó su límite. Puedes cambiar de proveedor sin repetir el puesto y la ciudad, o usar /confirmar_busqueda para reintentar la misma consulta o /cancelar.');}return true;}};
+   if(defer){void run().catch(()=>{});return true;}
+   return run();
   }
   clear(id);
   const sources=connect.sources();if(!sources.length){await send(id,'Las fuentes externas aún no están habilitadas.');return true;}

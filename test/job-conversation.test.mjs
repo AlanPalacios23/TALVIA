@@ -91,3 +91,14 @@ test('cancelled batch stops additional source calls and does not publish results
  await chat.handle(1,'g','Busca vacantes de operador en Guadalajara',send);await chat.handle(1,'g','Busca en todas las fuentes',send);
  const pending=chat.handle(1,'g','Sí, busca',send);chat.clear(1);const n=messages.length;resolve({items:[]});await pending;assert.equal(calls.length,1);assert.equal(messages.length,n);
 });
+
+test('deferred Telegram search releases the message handler and cancellation stops later results',async()=>{
+ let resolve;const messages=[],calls=[];
+ const chat=openExternalChat({account:()=>true,sources:()=>[{provider:'Jooble',board:''}],search:async(_,g,p)=>{calls.push(p);return new Promise(r=>{resolve=r;});}},{preferences:()=>({})});
+ const send=async(_,m)=>messages.push(m);
+ await chat.handle(1,'g','Busca vacantes de operador en Guadalajara',send);
+ assert.equal(await chat.handle(1,'g','Sí, busca',send,{defer:true}),true);assert.equal(calls.length,1);
+ await chat.handle(1,'g','Sí, busca',send,{defer:true});assert.match(messages.at(-1),/búsqueda en curso/);
+ chat.clear(1);const n=messages.length;resolve({items:[{title:'No publicar',offerToken:'x'}]});
+ await new Promise(r=>setImmediate(r));assert.equal(messages.length,n);
+});

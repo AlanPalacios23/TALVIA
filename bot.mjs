@@ -123,7 +123,11 @@ async function routeMessage(m,id,text,record,role,ask){
  }
  if(['/cancelar','cancelar','/olvidar_chat','/eliminar','/ia nube desactivar','/ia desactivar'].includes(text.trim().toLowerCase())){externalChat.clear(id);externalAlerts.clear(id);}
  if(role==='candidate'&&record?.consent===PRIVACY_VERSION&&await externalAlerts.handle(id,record.generation,text,(recipient,message)=>send(recipient,message,{inline_keyboard:[]}),{blocked:candidateChat.pending(id)}))return;
- if(role==='candidate'&&record?.consent===PRIVACY_VERSION&&await externalChat.handle(id,record.generation,text,(recipient,message)=>{conversation.cancel(id);return send(recipient,message,{inline_keyboard:[]});},{blocked:candidateChat.pending(id)}))return;
+ if(role==='candidate'&&record?.consent===PRIVACY_VERSION){
+  let routed=false;
+  const handled=await externalChat.handle(id,record.generation,text,(recipient,message)=>{if(!routed)conversation.cancel(id);return send(recipient,message,{inline_keyboard:[]});},{blocked:candidateChat.pending(id),defer:true});
+  routed=true;if(handled)return;
+ }
  if(['/olvidar_chat','/cancelar','/ia desactivar'].includes(text))contextMemory.clear(id);
  if(text==='/ia desactivar'&&record?.consent===PRIVACY_VERSION&&conversationalRole(role))cloudConsent.clear(id,record.generation+':'+role);
 
