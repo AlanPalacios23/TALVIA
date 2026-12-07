@@ -76,7 +76,7 @@ test('job editor preserves a draft when replacement is declined and clears it af
 
 test('pipeline failure clears stale candidates and exposes retry outside the hidden result panel',async()=>{
  assert.ok(html.indexOf('id="pipeline-retry"')<html.indexOf('id="pipeline"'));
- const start=js.indexOf('async function pipelinePage('),end=js.indexOf('async function adminOverview(',start);
+ const start=js.indexOf('async function pipelinePage('),end=js.indexOf('\n',js.indexOf('section.hidden=false;}',start));
  const nodes=Object.fromEntries(['pipeline','pipeline-list','pipeline-detail','pipeline-more','pipeline-unavailable','pipeline-job','pipeline-interview','pipeline-metrics','pipeline-matching'].map(id=>[id,{value:'',hidden:false,replaceChildren(){this.cleared=true;}}]));
  const sandbox={$:id=>nodes[id],me:{company:{status:'approved'}},pipelineCursor:'old',pipelineStage:{value:''},URLSearchParams,clearAllMedia(){},api:async()=>{throw Error('Sin conexión');}};
  const page=vm.runInNewContext(js.slice(start,end)+';pipelinePage',sandbox);
