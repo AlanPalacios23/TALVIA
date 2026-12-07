@@ -1,0 +1,44 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {shouldInterpretJob,validateJobProposal,interpretJobRequest} from '../job-conversation.mjs';
+import {openExternalChat} from '../external-chat.mjs';
+const recent=[{query:'Busco trabajo de operador de producción',answer:'¿En qué ciudad?'},{query:'En Guadalajara',answer:'Puedo buscar.'}];
+const text='¿Te encargas de encontrarlas tú?';
+test('semantic routing extracts only user-declared job and city, never permission or personal data',()=>{
+ assert.equal(shouldInterpretJob(text,recent),true);
+ assert.equal(shouldInterpretJob('Hola',[]),false);
+ assert.deepEqual(validateJobProposal({intent:'search',keywords:'operador de producción',location:'Guadalajara'},text,recent),{keywords:'operador de producción',location:'Guadalajara'});
+ for(const bad of [{intent:'search',keywords:'ingeniero',location:'Guadalajara'},{intent:'search',keywords:'operador',location:'Tala'},{intent:'confirm',keywords:'operador',location:'Guadalajara'},{intent:'search',keywords:'operador',location:'Guadalajara',confirm:true},{intent:'search',keywords:'operador',location:123}])assert.equal(validateJobProposal(bad,text,recent),null);
+ assert.equal(validateJobProposal({intent:'search',keywords:'operador',location:'correo@example.com'},'Busco operador en correo@example.com'),null);
+ assert.equal(validateJobProposal({intent:'search',keywords:'SQL',location:''},'Busco NoSQL'),null);
+});
+test('semantic classifier uses bounded authorized cloud transport and never sends assistant replies',async()=>{
+ const settings={enabled:true,key:'gsk_fixture_key_not_real_12345'};
+ const result=await interpretJobRequest(text,{recent,settings,fetcher:async(url,o)=>{
+  assert.match(url,/api.groq.com/);const b=JSON.parse(o.body);assert.equal(b.messages.length,2);assert.doesNotMatch(JSON.stringify(b.messages),/Puedo buscar\./);
+  return Response.json({choices:[{finish_reason:'stop',message:{role:'assistant',content:JSON.stringify({intent:'search',keywords:'operador de producción',location:'Guadalajara'})}}]});
+ }});
+ assert.equal(result.location,'Guadalajara');
+ const invalid=await interpretJobRequest(text,{recent,settings,fetcher:async()=>Response.json({choices:[{finish_reason:'stop',message:{role:'assistant',content:'{"intent":"search","keywords":"operador","location":"Madrid"}'}}]})});
+ assert.equal(invalid,null);
+ const c=new AbortController();c.abort();await assert.rejects(interpretJobRequest(text,{recent,settings,signal:c.signal,fetcher:async()=>assert.fail('cancelled request')}),{name:'AbortError'});
+});
+test('semantic proposals only preview, require explicit confirmation and cannot bypass pending workflows',async()=>{
+ let calls=0;const messages=[];
+ const chat=openExternalChat({account:()=>true,sources:()=>[{provider:'Jooble',board:''}],search:async(_,g,p)=>{calls++;assert.equal(g,'g');assert.equal(p.location,'Guadalajara');return {items:[]};}},{preferences:()=>({})});
+ const send=async(_,m)=>messages.push(m),proposal={keywords:'operador',location:'Guadalajara'};
+ await chat.propose(1,'g',proposal,send,{blocked:true});assert.match(messages.at(-1),/acción pendiente/);
+ await chat.propose(1,'g',proposal,send);assert.match(messages.at(-1),/Solo compartiré/);assert.equal(calls,0);
+ await chat.handle(1,'g','Claro que sí puedes',send);assert.equal(calls,0);
+ await chat.handle(1,'g','Sí, busca',send);assert.equal(calls,1);
+});
+test('local multi-turn collection accepts job and city independently and corrections require new consent',async()=>{
+ let calls=0;const messages=[];
+ const chat=openExternalChat({account:()=>true,sources:()=>[{provider:'Jooble',board:''}],search:async(_,g,p)=>{calls++;assert.equal(p.location,'Tala');assert.equal(p.keywords,'operador de producción');return {items:[]};}},{preferences:()=>({})});
+ const send=async(_,m)=>messages.push(m);
+ await chat.handle(1,'g','Ayúdame a buscar empleo',send);
+ await chat.handle(1,'g','En Guadalajara',send);assert.match(messages.at(-1),/Qué puesto/);
+ await chat.handle(1,'g','operador de producción',send);assert.match(messages.at(-1),/Guadalajara/);
+ await chat.handle(1,'g','Mejor en Tala',send);assert.match(messages.at(-1),/Tala/);assert.equal(calls,0);
+ await chat.handle(1,'g','Sí, busca',send);assert.equal(calls,1);
+});

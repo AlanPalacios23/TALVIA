@@ -22,7 +22,7 @@ export function externalChatIntent(text){
  if(partial)return {type:'collect',keywords:partial[1]};
  if(/^(?:(?:bien|ok|por favor|tu|si)[, ]+)?(?:ayudame a buscar(?:las|los)?(?:\s+(?:vacantes|empleo|trabajo))?|busca(?:me|las|los)?(?:\s+(?:(?:las|unas|un)\s+)?(?:vacantes|empleos?|trabajos?)(?:\s+extern[ao]s)?)?(?:\s+y\s+(?:aplica|postula)(?:\s+por mi)?)?|quiero buscar (?:empleo|trabajo|vacantes)|necesito (?:un )?(?:empleo|trabajo)|encuentra(?:me)? (?:vacantes|empleo))$/.test(queryText))return {type:/(?:aplica|postula)\s+por mi$/.test(q)?'searchApply':'request'};
  if(/^(?:si[, ]+)?(?:confirma(?:r|o)? (?:la )?busqueda|adelante con la busqueda|autorizo (?:la )?busqueda|si[, ]+busca)$/.test(q))return {type:'confirm'};
- if(/^(?:claro que si puedes|si puedes buscar|tu puedes buscar)$/.test(q))return {type:'request'};
+ if(/^(?:claro que si puedes|si puedes buscar|tu puedes buscar)$/.test(q))return {type:'capability'};
  if(/^(?:prepara(?:me|r)? (?:la )?(?:candidatura|postulacion)(?: numero)?|aplica(?:r)? (?:a )?(?:la )?(?:vacante|oferta)(?: numero)?)\s+([1-9]|1[0-5])$/.test(q)){const index=Number(q.match(/\d+$/)[0])-1;return {type:'prepare',index};}
  if(/^(?:(?:tu|por favor)[, ]+)?(?:aplica|postula)(?:\s+por mi|\s+a (?:todas|las vacantes))$/.test(q))return {type:'applyHelp'};
  return null;
@@ -33,20 +33,33 @@ export function openExternalChat(connect,agent,{clock=Date.now}={}){
  function save(id,g,state){for(const [k,v] of states)if(v.until<=clock())states.delete(k);states.delete(String(id));while(states.size>=200)states.delete(states.keys().next().value);states.set(String(id),{...state,g,until:clock()+ttl});}
  const clear=id=>states.delete(String(id));
  const labels={prepared:'Preparada · sin enviar',sent_declared:'Envío registrado por ti',interview_declared:'Entrevista registrada por ti',closed:'Cerrada'};
- async function handle(id,g,text,send,{blocked=false}={}){
+ async function handle(id,g,text,send,{blocked=false,proposal=null}={}){
   if(!connect.account(id,g))return false;
   const state=current(id,g);
-  let cmd=externalChatIntent(text);
-  if(!cmd&&state?.kind==='collect'&&canInterpret(text)){
+  // Semantic proposals may only open a fresh preview; they cannot confirm or prepare.
+  let cmd=proposal?{type:'proposal',keywords:proposal.keywords,location:proposal.location}:externalChatIntent(text);
+  if(!cmd&&['collect','preview','results'].includes(state?.kind)&&canInterpret(text)){
    const q=text.trim().replace(/[?!.]+$/g,'').trim();
    const location=q.match(/^(?:en|ciudad:?)\s+(.+)$/iu);
    const keywords=q.match(/^(?:de|como|puesto:?)\s+(.+)$/iu);
-   if(state.keywords&&location)cmd={type:'search',keywords:state.keywords,location:location[1]};
-   else if(!state.keywords&&keywords)cmd={type:'collect',keywords:keywords[1]};
-   else if(state.keywords&&/^[\p{Lu}][\p{L} .,-]{1,79}$/u.test(q)&&q.split(/\s+/).length<=4)cmd={type:'search',keywords:state.keywords,location:q};
+   const prior=state.query||state;
+   const changeCity=q.match(/^(?:mejor|ahora|cambia(?: la ciudad)? a|prefiero buscar)\s+(?:en\s+)?(.+)$/iu);
+   if(prior.keywords&&(location||changeCity))cmd={type:'search',keywords:prior.keywords,location:(location||changeCity)[1]};
+   else if(keywords)cmd={type:'proposal',keywords:keywords[1],location:prior.location||''};
+   else if(state.kind==='collect'&&prior.keywords&&!prior.location&&/^[\p{L}][\p{L} .,-]{1,79}$/u.test(q)&&q.split(/\s+/).length<=4&&!/^(?:si|no|hola|gracias|claro|bien|ok|tengo|quiero|puedes)\b/i.test(norm(q)))cmd={type:'search',keywords:prior.keywords,location:q};
+   else if(state.kind==='collect'&&prior.location&&!prior.keywords&&/^[\p{L}][\p{L} .,+#&()/-]{1,79}$/u.test(q)&&q.split(/\s+/).length<=8&&!/^(?:si|no|hola|gracias|claro|bien|ok|tengo|quiero|puedes)\b/i.test(norm(q)))cmd={type:'search',keywords:q,location:prior.location};
+   else if(state.kind==='collect'&&!prior.keywords&&!prior.location){
+    const pair=q.match(/^(.+?)\s+en\s+(.+)$/iu);
+    if(pair)cmd={type:'search',keywords:pair[1].replace(/^(?:de|como)\s+/iu,''),location:pair[2]};
+    else if(location)cmd={type:'proposal',keywords:'',location:location[1]};
+    else if(/^[\p{L}][\p{L} .,+#&()/-]{1,79}$/u.test(q)&&q.split(/\s+/).length<=8&&!/^(?:si|no|hola|gracias|claro|bien|ok|tengo|quiero|puedes)\b/i.test(norm(q)))cmd={type:'collect',keywords:q};
+   }
   }
   if(!cmd)return false;
   if(blocked){await send(id,'Termina o cancela la acción pendiente con /cancelar antes de buscar otras vacantes.');return true;}
+  if(cmd.type==='capability'&&state?.kind==='preview'){await send(id,'Sí, puedo buscar vacantes reales. Tengo lista la consulta; responde «sí, busca» para autorizarla.');return true;}
+  if(cmd.type==='capability'&&state?.kind==='results'){await send(id,'Sí, puedo buscar vacantes reales y preparar candidaturas. Puedes elegir una de las ofertas o pedirme otra búsqueda.');return true;}
+  if(cmd.type==='capability')cmd={type:'request'};
   if(['request','searchApply'].includes(cmd.type)&&['preview','searching'].includes(state?.kind))cmd={type:'confirm'};
   if(cmd.type==='applyHelp'||(cmd.type==='searchApply'&&state?.kind==='results')){await send(id,'Puedo preparar una candidatura privada para la vacante que elijas. Escribe «preparar externa 1» o el número de otra oferta. Tú revisas el CV y envías la solicitud en el portal original; no envío solicitudes automáticamente.');return true;}
   if(cmd.type==='history'){const rows=connect.applications.list(id,g).slice(0,15);save(id,g,{kind:'history',refs:rows.map(r=>r.ref)});await send(id,rows.length?rows.map((r,i)=>(i+1)+'. '+r.job.title+' · '+r.job.provider+' · '+labels[r.status]).join('\n').slice(0,3500)+'\nEscribe «detalle externa 1» para revisar una candidatura.':'Todavía no tienes candidaturas externas.');return true;}
@@ -69,18 +82,19 @@ export function openExternalChat(connect,agent,{clock=Date.now}={}){
   clear(id);
   const sources=connect.sources();if(!sources.length){await send(id,'Las fuentes externas aún no están habilitadas.');return true;}
   const prefs=agent.preferences(id,g)||{};
-  const prior=state?.kind==='results'?state.query:null;
-  const keywords=cmd.type==='search'||cmd.type==='collect'?cmd.keywords:prior?.keywords||String(prefs.terms||'').split(',')[0].trim();
-  const location=cmd.type==='search'?cmd.location:cmd.type==='collect'?null:prior?.location||prefs.city;
+  const prior=['results','preview','collect'].includes(state?.kind)?state.query||state:null;
+  const keywords=['search','collect','proposal'].includes(cmd.type)?cmd.keywords:prior?.keywords||String(prefs.terms||'').split(',')[0].trim();
+  const location=['search','proposal'].includes(cmd.type)?cmd.location:cmd.type==='collect'?prior?.location||null:prior?.location||prefs.city;
   let query;try{query=cleanExternalQuery({keywords,location});}catch{
-   let safeKeywords='';try{if(keywords)safeKeywords=cleanExternalQuery({keywords,location:'Mexico'}).keywords;}catch{}
-   save(id,g,{kind:'collect',keywords:safeKeywords});
-   await send(id,safeKeywords?'Entendido: '+safeKeywords+'. ¿En qué ciudad quieres buscar? Puedes responder «en Guadalajara», por ejemplo.':'Puedo buscar vacantes reales. Dime el puesto y la ciudad, por ejemplo «Busca vacantes de operador de producción en Guadalajara».');
+   let safeKeywords='',safeLocation='';try{if(keywords)safeKeywords=cleanExternalQuery({keywords,location:'Mexico'}).keywords;}catch{}
+   try{if(location)safeLocation=cleanExternalQuery({keywords:'empleo',location}).location;}catch{}
+   save(id,g,{kind:'collect',keywords:safeKeywords,location:safeLocation});
+   await send(id,safeKeywords?'Entendido: '+safeKeywords+'. ¿En qué ciudad quieres buscar? Puedes responder «en Guadalajara», por ejemplo.':safeLocation?'Perfecto, en '+safeLocation+'. ¿Qué puesto te interesa?':'Puedo buscar vacantes reales. Dime el puesto y la ciudad, por ejemplo «Busca vacantes de operador de producción en Guadalajara».');
    return true;
   }
   const source=sources.find(s=>s.provider==='Jooble')||sources[0];
   save(id,g,{kind:'preview',query,source});
   await send(id,'Buscaré en '+source.provider+(source.board?' · '+source.board:'')+': '+query.keywords+' — '+query.location+'. '+(source.provider==='Jooble'?'Solo compartiré estos dos términos con Jooble.':'Filtraré localmente su portal público.')+' No enviaré tu CV ni postularé por ti. Responde «sí, busca» o /confirmar_busqueda para autorizar esta consulta; /cancelar para salir.');return true;
  }
- return {handle,clear};
+ return {handle,clear,propose(id,g,proposal,send,options={}){if(!proposal||typeof proposal.keywords!=='string'||typeof proposal.location!=='string')return false;return handle(id,g,'',send,{...options,proposal});}};
 }

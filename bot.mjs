@@ -17,6 +17,7 @@ import {openJobs} from './jobs.mjs';
 import {openAgent} from './agent.mjs';
 import {openExternalConnect} from './external-connect.mjs';
 import {openExternalChat} from './external-chat.mjs';
+import {interpretJobRequest,shouldInterpretJob} from './job-conversation.mjs';
 import {openExternalAlerts} from './external-alerts.mjs';
 import {openCandidateChat,candidateUsesConversation} from './candidate-chat.mjs';
 import {openPresentation,videoGuide} from './presentation.mjs';
@@ -65,6 +66,15 @@ async function naturalQuery(id,record,query,{explicit=false}={}){
   const stopTyping=startTyping(deadline=>api('sendChatAction',{chat_id:id,action:'typing'},deadline),{signal,current});
   try{
    const recent=explicit?[]:contextMemory.get(id,contextGeneration);
+   if(cloud&&!explicit&&expectedRole==='candidate'&&externalConnect.sources().length&&!candidateChat.pending(id)&&shouldInterpretJob(query,recent)){
+    const proposal=await interpretJobRequest(query,{recent,signal});
+    if(!current())return;
+    if(proposal){
+     stopTyping();
+     await externalChat.propose(id,record.generation,proposal,(recipient,message)=>current()?send(recipient,message,{inline_keyboard:[]}):undefined,{blocked:candidateChat.pending(id)});
+     return;
+    }
+   }
    const answer=await roleAssistant(expectedRole,query,{signal,cloud,cloudOnly:process.env.AI_ENABLED!=='true',recent,externalJobs:expectedRole==='candidate'&&externalConnect.sources().length>0});
    stopTyping();
    if(!current())return;
@@ -100,7 +110,7 @@ async function handle(m){if(m.chat?.type!=='private'||!m.from||m.from.is_bot||m.
  finally{if(!continuesConversation)conversation.cancel(id);}
 }
 async function routeMessage(m,id,text,record,role,ask){
- if(['/cancelar','cancelar','/olvidar_chat','/eliminar'].includes(text.trim().toLowerCase())){externalChat.clear(id);externalAlerts.clear(id);}
+ if(['/cancelar','cancelar','/olvidar_chat','/eliminar','/ia nube desactivar','/ia desactivar'].includes(text.trim().toLowerCase())){externalChat.clear(id);externalAlerts.clear(id);}
  if(role==='candidate'&&record?.consent===PRIVACY_VERSION&&await externalAlerts.handle(id,record.generation,text,(recipient,message)=>send(recipient,message,{inline_keyboard:[]}),{blocked:candidateChat.pending(id)}))return;
  if(role==='candidate'&&record?.consent===PRIVACY_VERSION&&await externalChat.handle(id,record.generation,text,(recipient,message)=>{conversation.cancel(id);return send(recipient,message,{inline_keyboard:[]});},{blocked:candidateChat.pending(id)}))return;
  if(['/olvidar_chat','/cancelar','/ia desactivar'].includes(text))contextMemory.clear(id);
