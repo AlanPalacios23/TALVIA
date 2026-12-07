@@ -45,3 +45,9 @@ test('explicit project sections retain candidate evidence without representing i
 test('ignored bilingual personal and summary headings terminate previous professional sections',()=>{
  assert.deepEqual(suggestCvLocally('Skills: SQL\nPersonal details\nPrivate street fixture\nDate of birth: fictitious\nProfessional summary\nUnclassified text\nEducation: Engineering\nMarital status: fictitious\nLanguages: English'),{skills:'SQL',education:'Engineering',languages:'English'});
 });
+test('Genia and legacy TALVIA PDF headers and footers preserve identity and keep metadata out of profile fields',()=>{
+ for(const brand of ['Genia','TALVIA']){
+  const text=[brand+' | PERFIL PROFESIONAL','Candidato ficticio','Desarrollo de software','Ubicación','Tala, Jalisco','Experiencia profesional','Proyecto ficticio con Python','Datos declarados | Piloto '+brand+' | 1/2',brand+' | PERFIL PROFESIONAL','Educación','Ingeniería de Software','Certificaciones declaradas','Certificación ficticia SQL','Habilidades técnicas','SQL y PostgreSQL','Habilidades blandas','Comunicación','Idiomas','Inglés B2','Disponibilidad','Inmediata','Datos declarados | Piloto '+brand+' | 2/2'].join('\n');
+  assert.deepEqual(suggestCvLocally(text),{name:'Candidato ficticio',headline:'Desarrollo de software',city:'Tala, Jalisco',experience:'Proyecto ficticio con Python',education:'Ingeniería de Software',certifications:'Certificación ficticia SQL',skills:'SQL y PostgreSQL',softSkills:'Comunicación',languages:'Inglés B2',availability:'Inmediata'});
+ }
+});

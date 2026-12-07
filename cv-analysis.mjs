@@ -38,9 +38,9 @@ export function suggestCvLocally(text){
  const lines=text.replace(/\r\n?/g,'\n').split(/[\n\f]/).map(s=>s.trim().replace(/[\u0000-\u0008\u000b\u000e-\u001f\u007f]/g,'')).filter(Boolean);
  // Our own PDF generator has a known header with name and title in that order.
  // Accept only its simple two-line header when the third line is a known section.
- if(lines[0]==='TALVIA | PERFIL PROFESIONAL'&&lines.length>=4&&lines[1].length<=120&&lines[2].length<=160&&!sensitive.test(lines[1]+' '+lines[2])&&!contactLike.test(lines[1]+' '+lines[2])&&headings.some(([,p])=>p.test(lines[3].normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()))){fields.name.push(lines[1]);fields.headline.push(lines[2]);lines.splice(0,3);}
+ if(/^(?:TALVIA|Genia) \\| PERFIL PROFESIONAL$/i.test(lines[0])&&lines.length>=4&&lines[1].length<=120&&lines[2].length<=160&&!sensitive.test(lines[1]+' '+lines[2])&&!contactLike.test(lines[1]+' '+lines[2])&&headings.some(([,p])=>p.test(lines[3].normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()))){fields.name.push(lines[1]);fields.headline.push(lines[2]);lines.splice(0,3);}
  for(const line of lines){
-  if(/^(?:TALVIA \| PERFIL PROFESIONAL|Datos declarados \| Piloto TALVIA)/i.test(line))continue;
+  if(/^(?:(?:TALVIA|Genia) \| PERFIL PROFESIONAL$|Datos declarados \| Piloto (?:TALVIA|Genia) \| \d+\/\d+$)/i.test(line))continue;
   const unbulleted=line.replace(/^(?:[•●▪◦‣*]|[-–—])\s+/u,'');const separator=unbulleted.match(/[:：]|\s+[–—]\s+/u);const head=separator?unbulleted.slice(0,separator.index):unbulleted;const norm=head.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
   const match=headings.find(([,pattern])=>pattern.test(norm));let value=line;
   if(match){
