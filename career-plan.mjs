@@ -11,10 +11,10 @@ export function careerPlan({profile={},preferences={},internal=[],external=[],so
  if(!hasIdentity)steps.push({id:'identity',text:'Guardar el nombre ficticio en Mi perfil.',action:null});
  if(gaps.length)steps.push({id:'profile',text:'Completar o revisar '+gaps.length+' campos profesionales.',action:'completar perfil'});
  if(!hasGoal)steps.push({id:'preferences',text:'Definir puesto, ciudad y preferencias laborales.',action:'mis preferencias'});
+ if(hasIdentity&&String(profile.headline||'').trim())steps.push({id:'cv',text:'Generar y revisar tu CV con los datos declarados.',action:'/cv'});
  if(sources.length)steps.push({id:'search',text:'Buscar vacantes reales con tus criterios; confirmar antes de consultar proveedores.',action:'/empleo'});
  else steps.push({id:'searchInternal',text:'Consultar vacantes internas ficticias de Genia.',action:'/vacantes'});
- if(hasIdentity&&String(profile.headline||'').trim())steps.push({id:'cv',text:'Generar y revisar tu CV con los datos declarados.',action:'/cv'});
  steps.push({id:'apply',text:'Elegir una oferta y preparar una candidatura privada; revisar antes de enviarla.',action:null});
  return steps;
 }
-export function planText(steps){return ['Podemos avanzar por etapas, sin enviar solicitudes por tu cuenta.',...steps.map((s,i)=>(i+1)+'. '+s.text),'Te sugiero empezar por '+steps[0].text.charAt(0).toLowerCase()+steps[0].text.slice(1)+(steps[0].action?' Escribe «continuar mi plan» para abrir ese paso.':' Abre Mi perfil; después vuelve a consultar tu plan.')].join('\n');}
+export function planText(steps){return ['Podemos avanzar por etapas, sin enviar solicitudes por tu cuenta.',...steps.map((s,i)=>(i+1)+'. '+s.text+(s.action?' («'+s.action+'»)':'')),'Te sugiero empezar por '+steps[0].text.charAt(0).toLowerCase()+steps[0].text.slice(1)+(steps[0].action?' Escribe «continuar mi plan» para abrir el primer paso o «paso 3 de mi plan» para elegir otro de la lista actual.':' Abre Mi perfil; después vuelve a consultar tu plan.')].join('\n');}

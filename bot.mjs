@@ -18,6 +18,7 @@ import {openAgent} from './agent.mjs';
 import {openExternalConnect} from './external-connect.mjs';
 import {openExternalChat} from './external-chat.mjs';
 import {interpretJobRequest,shouldInterpretJob} from './job-conversation.mjs';
+import {interpretReadAction,shouldInterpretAction} from './semantic-actions.mjs';
 import {openExternalAlerts} from './external-alerts.mjs';
 import {openCandidateChat,candidateUsesConversation} from './candidate-chat.mjs';
 import {openPresentation,videoGuide} from './presentation.mjs';
@@ -67,7 +68,15 @@ async function naturalQuery(id,record,query,{explicit=false}={}){
   const stopTyping=startTyping(deadline=>api('sendChatAction',{chat_id:id,action:'typing'},deadline),{signal,current});
   try{
    const recent=explicit?[]:contextMemory.get(id,contextGeneration);
-   if(cloud&&!explicit&&expectedRole==='candidate'&&externalConnect.sources().length&&!candidateChat.pending(id)&&shouldInterpretJob(query,recent)){
+   const readRoute=cloud&&!explicit&&shouldInterpretAction(expectedRole,query);
+   if(readRoute){
+    const action=await interpretReadAction(expectedRole,query,{signal});
+    if(!current())return;
+    const fresh=store.get(id);
+    const result=action==='companySummary'?operationAnswer(id,fresh,'como va mi reclutamiento',agent.operations):action?candidateStatus(id,fresh,action,{agent,external:externalConnect}):null;
+    if(typeof result==='string'){stopTyping();if(current())await send(id,result);return;}
+   }
+   if(!readRoute&&cloud&&!explicit&&expectedRole==='candidate'&&externalConnect.sources().length&&!candidateChat.pending(id)&&shouldInterpretJob(query,recent)){
     const proposal=await interpretJobRequest(query,{recent,signal});
     if(!current())return;
     if(proposal){

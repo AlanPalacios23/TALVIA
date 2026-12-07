@@ -18,3 +18,5 @@ test('only explicit, bounded professional memory proposals are recognized',()=>{
  for(const q of ['Tengo experiencia en montaje','Recuerda mi contraseña: secreto','Guarda experiencia: correo@example.com','Recuerda: operador'])assert.equal(memoryProposal(q),null);
  assert.equal(assistantAction('Hazme un plan para encontrar trabajo','candidate'),'careerPlan');
 });
+
+test('plan steps can be selected explicitly without authorizing their execution',()=>{assert.equal(assistantAction('Paso 3 de mi plan','candidate'),'planStep:3');assert.equal(assistantAction('Paso 3 de mi plan','admin'),null);assert.equal(assistantAction('Paso 3 de mi plan y envía todo','candidate'),null);});

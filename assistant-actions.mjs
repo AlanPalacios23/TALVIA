@@ -19,6 +19,7 @@ export function assistantAction(text,role){
  if(role!=='candidate')return null;
  if(/^(?:ayudame a organizar mi busqueda de empleo|hazme un plan para encontrar trabajo|mi plan de empleo|que hago ahora|que sigue en mi busqueda|por donde empiezo a buscar trabajo)$/.test(q))return 'careerPlan';
  if(/^(?:continuar mi plan|continua mi plan|sigamos con mi plan)$/.test(q))return 'continuePlan';
+ const selected=q.match(/^paso ([1-9]) de mi plan$/);if(selected)return 'planStep:'+selected[1];
  if(/^(?:que me falta (?:en|para completar) mi perfil|como esta mi perfil|revisa (?:el estado de )?mi perfil|que campos me faltan|mi perfil esta completo|que me falta para buscar empleo)$/.test(q))return 'profileStatus';
  if(/^(?:como van mis candidaturas|como van mis postulaciones|como va mi busqueda de empleo|dame un resumen de mis postulaciones|cuantas (?:postulaciones|candidaturas) tengo|en que estado estan mis (?:postulaciones|candidaturas))$/.test(q))return 'applicationStatus';
  if(/^(?:puedes (?:mostrarme|consultar) mi expediente|muestrame mi expediente|como esta mi expediente|consulta mi expediente|mi genia 360)$/.test(q))return 'dossier';
@@ -40,9 +41,12 @@ export function capabilityAnswer(role,{sources=[],cvAnalysis=false}={}){
 }
 export function candidateStatus(id,record,action,{agent,external,env=process.env}={}){
  if(!isPilot(id)||record?.consent!==PRIVACY_VERSION||roleFor(id,record)!=='candidate'||!record.generation)return null;
- if(action==='careerPlan'||action==='continuePlan'){
+ if(action==='careerPlan'||action==='continuePlan'||/^planStep:[1-9]$/.test(action)){
   const steps=careerPlan({profile:record.profile||{},preferences:agent.preferences(id,record.generation),internal:agent.own(id,record.generation),external:external.applications.list(id,record.generation),sources:external.sources()});
-  return action==='careerPlan'?planText(steps):{next:steps[0].action,message:steps[0].text};
+  if(action==='careerPlan')return planText(steps);
+  const selected=action==='continuePlan'?steps[0]:steps[Number(action.split(':')[1])-1];
+  if(!selected)return 'Ese paso no está en tu plan actual. Consulta «mi plan de empleo».';
+  return {next:selected.action,message:selected.text};
  }
  if(action==='profileStatus'){
   const missing=missingFields(record.profile||{}),nameMissing=!String(record.profile?.name||'').trim();
