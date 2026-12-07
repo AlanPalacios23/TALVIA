@@ -20,5 +20,17 @@ export function loadLocalEnv(file='.env',target=process.env){
  if(!['','true','false'].includes(target.EXTERNAL_ALERTS_ENABLED||''))throw Error('EXTERNAL_ALERTS_ENABLED inválido');
  return target;
 }
-// 1.0 code candidate: commercial public access remains deliberately unavailable in this build.
+// Upgrades always require closed registration. Opening is a separate operator action after validation.
 export function requirePrivateRelease(env=process.env){if(env.OPEN_REGISTRATION==='true')throw Error('La compilación 1.0 requiere piloto privado hasta certificación comercial');}
+
+export function requireReleaseAccess(env=process.env,{readKey}={}){
+ if(!['','true','false'].includes(env.OPEN_REGISTRATION||''))throw Error('OPEN_REGISTRATION inválido');
+ if(env.OPEN_REGISTRATION!=='true')return;
+ if(env.ADMIN_MFA_REQUIRED!=='true')throw Error('Beta abierta requiere MFA administrativo');
+ const ids=(env.ADMIN_IDS||'').split(',').map(s=>s.trim()).filter(Boolean);
+ if(!ids.length||ids.some(id=>!/^[1-9]\d{0,15}$/.test(id)||!Number.isSafeInteger(Number(id))))throw Error('Beta abierta requiere administradores válidos');
+ if(typeof readKey!=='function')throw Error('Beta abierta requiere verificar claves MFA');
+ for(const id of new Set(ids)){const key=readKey(id);if(!Buffer.isBuffer(key)||key.length!==20)throw Error('Clave MFA inválida');}
+ if(env.CV_ANALYSIS_ENABLED==='true'&&env.PDF_SCAN_ENABLED!=='true')throw Error('Beta abierta requiere escaneo PDF para CV');
+ for(const k of ['AUTO_APPLY_ENABLED','VOICE_PRACTICE_ENABLED','VOICE_TTS_ENABLED','VOICE_COACH_ENABLED','VOICE_COACH_TTS_ENABLED','VOICE_LIVE_ENABLED'])if(env[k]!==undefined&&env[k]!==''&&env[k]!=='false')throw Error('Beta abierta requiere desactivar '+k);
+}
