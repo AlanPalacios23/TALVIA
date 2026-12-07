@@ -69,3 +69,16 @@ test('explicit requests for examples allow a more detailed but bounded cloud res
 test('cancelled provider response is discarded even when transport resolves with HTTP error',async()=>{
  const c=new AbortController();await assert.rejects(groqChat(messages,{settings,signal:c.signal,fetcher:async()=>{c.abort();return new Response('',{status:429});}}),{name:'AbortError'});
 });
+
+test('enabled Connect rejects the exact misleading refusal and gives a truthful fallback after retry',async()=>{
+ const {capabilityMismatch}=await import('../role-assistant.mjs');
+ assert.equal(capabilityMismatch('candidate','Lo siento, pero no puedo buscar ni aplicar vacantes por ti.',{externalJobs:true}),true);
+ assert.equal(capabilityMismatch('candidate','No puedo realizar búsquedas ni enviar solicitudes de empleo por ti.',{externalJobs:true}),true);
+ assert.equal(capabilityMismatch('candidate','Puedo buscar ofertas, pero no puedo enviar solicitudes automáticamente.',{externalJobs:true}),false);
+ assert.equal(capabilityMismatch('candidate','No puedo buscar vacantes ahora.',{externalJobs:false}),false);
+ assert.equal(capabilityMismatch('candidate','Ya envié tu CV a la empresa.',{externalJobs:true}),true);
+ assert.equal(capabilityMismatch('candidate','Encontré 12 vacantes.',{externalJobs:true}),true);
+ let calls=0;
+ const answer=await roleAssistant('candidate','¿Me ayudas a encontrar empleo?',{settings:{...local,enabled:false},cloud:true,cloudOnly:true,cloudSettings:settings,externalJobs:true,fetcher:async()=>{calls++;return Response.json({choices:[{finish_reason:'stop',message:{role:'assistant',content:'Lo siento, pero no puedo buscar ni aplicar vacantes por ti.'}}]});}});
+ assert.equal(calls,2);assert.match(answer,/Puedo buscar vacantes reales/);assert.doesNotMatch(answer,/no puedo buscar/);
+});
