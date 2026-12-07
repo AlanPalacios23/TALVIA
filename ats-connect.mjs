@@ -28,9 +28,10 @@ async function boundedGet(url,fetcher,signal){
  const r=await fetcher(url,{method:'GET',headers:{accept:'application/json'},redirect:'error',signal});
  if(!r.ok){void r.body?.cancel().catch(()=>{});throw Error('Fuente temporalmente no disponible');}
  // Lever returns an array; reuse bounded reader through explicit object envelope only in its own stream parser.
+ const declared=Number(r.headers?.get('content-length'));if(declared>2*1024*1024){void r.body?.cancel().catch(()=>{});throw Error('Respuesta excede límite');}
  const reader=r.body?.getReader();if(!reader)throw Error('Respuesta vacía');
  let size=0;const chunks=[];const stop=()=>{void reader.cancel().catch(()=>{});};signal.addEventListener('abort',stop,{once:true});
- try{while(true){signal.throwIfAborted();const {done,value}=await reader.read();signal.throwIfAborted();if(done)break;size+=value.byteLength;if(size>2*1024*1024)throw Error('Respuesta excede límite');chunks.push(Buffer.from(value));}return JSON.parse(Buffer.concat(chunks).toString('utf8'));}finally{signal.removeEventListener('abort',stop);stop();}
+ try{while(true){signal.throwIfAborted();const {done,value}=await reader.read();signal.throwIfAborted();if(done)break;size+=value.byteLength;if(size>2*1024*1024)throw Error('Respuesta excede límite');chunks.push(Buffer.from(value));}return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));}finally{signal.removeEventListener('abort',stop);stop();}
 }
 function normalize(v){return String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();}
 function containsWord(text,word){const escaped=word.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&');return new RegExp('(?:^|[^\\p{L}\\p{N}_])'+escaped+'(?:$|[^\\p{L}\\p{N}_])','u').test(normalize(text));}

@@ -5,7 +5,7 @@ const topics=Object.freeze([
 ]);
 const byId=new Map(topics.map(t=>[t[0],t]));
 function norm(v){return String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();}
-function has(text,alias){const safe=alias.replace(/[.+#]/g,'\\$&');return new RegExp('(?:^|[^a-z0-9])'+safe+'(?:$|[^a-z0-9])').test(norm(text));}
+function has(text,alias){const safe=alias.replace(/[.+#]/g,'\\$&');return new RegExp('(?:^|[^\\p{L}\\p{N}_])'+safe+'(?:$|[^\\p{L}\\p{N}_])','u').test(norm(text));}
 function ids(text){return topics.filter(([, ,aliases])=>aliases.some(a=>has(text,a))).map(t=>t[0]);}
 const labels=a=>a.map(id=>byId.get(id)[1]);
 export function applicationFit(job,profile){

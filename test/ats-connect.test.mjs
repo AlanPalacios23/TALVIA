@@ -68,3 +68,10 @@ test('professional keywords cannot bypass sensitive questionnaire restrictions',
  const questions=await atsQuestions(job,{env,fetcher:async()=>Response.json({questions:labels.map(label=>({label,fields:[{type:'textarea'}]}))})});
  assert.deepEqual(questions.map(q=>q.label),[labels.at(-1)]);
 });
+test('ATS rejects invalid UTF-8 and oversized declared payload before parsing',async()=>{
+ const env={EXTERNAL_JOBS_ENABLED:'true',GREENHOUSE_BOARDS:'fixture'};
+ for(const response of [()=>new Response(Uint8Array.of(255)),()=>new Response('{"jobs":[]}',{headers:{'content-length':'3000000'}})]){
+  const search=openAtsSearch({env,fetcher:async()=>response()});
+  await assert.rejects(search({keywords:'SQL',location:'Tala'},'Greenhouse','fixture'));
+ }
+});

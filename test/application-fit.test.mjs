@@ -19,3 +19,7 @@ test('Groq receives only controlled labels and cannot add unsupported priorities
  assert.equal(calls,4);
 });
 test('AI guidance has its own durable daily budget',()=>{const db=new DatabaseSync(':memory:');try{let t=Date.parse('2026-12-05T12:00:00Z');const reserve=openApplyAdviceBudget(db,{clock:()=>t});for(let i=0;i<30;i++)assert.ok(reserve());assert.equal(openApplyAdviceBudget(db,{clock:()=>t})(),false);t+=86400000;assert.ok(reserve());}finally{db.close();}});
+test('skill matching respects Unicode letters and technical identifiers',()=>{
+ const fit=applicationFit({title:'SQL Java C++ C# Python',snippet:''},{skills:'NoSQL, JavaScript, SQL_2026, xPython, ñSQL, C++, C#'});
+ assert.deepEqual(fit.matched,['C#','C++']);assert.ok(fit.notFound.includes('SQL'));assert.ok(fit.notFound.includes('Java'));assert.ok(fit.notFound.includes('Python'));
+});

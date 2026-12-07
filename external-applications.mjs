@@ -24,7 +24,7 @@ export function openExternalApplications(store,{clock=Date.now,sourceAllowed=()=
  function remember(id,g,jobs){
   const u=account(id,g);if(!u)return [];
   const now=clock(),seen=new Set();for(const [k,v] of offers)if(v.until<=now)offers.delete(k);
-  return jobs.slice(0,15).flatMap(j=>{const job=cleanJob(j);if(!job||seen.has(job.id))return [];seen.add(job.id);while(offers.size>=500)offers.delete(offers.keys().next().value);const token=randomUUID();offers.set(token,{id:String(id),g,job,until:now+15*60000});return [{...j,offerToken:token,fit:applicationFit(job,u.profile)}];});
+  return jobs.slice(0,15).flatMap(j=>{const job=cleanJob(j);if(!job||seen.has(job.id))return [];seen.add(job.id);while(offers.size>=500)offers.delete(offers.keys().next().value);const token=randomUUID();offers.set(token,{id:String(id),g,job,until:now+15*60000});return [{...job,offerToken:token,fit:applicationFit(job,u.profile)}];});
  }
  function prepare(id,g,token,confirm){
   if(confirm!==true)return null;

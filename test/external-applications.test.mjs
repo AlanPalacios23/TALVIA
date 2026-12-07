@@ -13,6 +13,7 @@ test('external applications are prepared locally, scoped, deduplicated and never
   s=openStore(dir);for(const id of [1,2]){s.consent(id,PRIVACY_VERSION);s.selectRole(id,'candidate');const u=s.get(id);assert.ok(s.profile(id,{name:'Candidato ficticio '+id,headline:'Desarrollador',skills:'SQL',experience:'Proyecto de prueba',education:'Estudios de prueba',contact:'correo@example.com',references:'Privado'},{generation:u.generation,revision:u.revisions.profile}));}
   const g=s.get(1).generation,g2=s.get(2).generation;let now=1000;let a=openExternalApplications(s,{clock:()=>now});
   assert.deepEqual(a.remember(1,g,[{...job,url:'https://evil.example/jdp/123'}]),[]);
+  const remembered=a.remember(1,g,[{...job,privateMetadata:'not public',salary:'x'.repeat(200)}])[0];assert.equal(remembered.privateMetadata,undefined);assert.equal(remembered.salary.length,120);
   const token=a.remember(1,g,[job])[0].offerToken;
   assert.equal(a.prepare(2,g2,token,true),null);assert.equal(a.prepare(1,g,token,false),null);
   const row=a.prepare(1,g,token,true);assert.ok(row);assert.equal(row.status,'prepared');assert.equal(a.prepare(1,g,token,true).ref,row.ref);
