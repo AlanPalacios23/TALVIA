@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {isPilot,PRIVACY_VERSION} from './core.mjs';
 import {roleFor} from './roles.mjs';
 export const CLOUD_NOTICE_VERSION='groq-chat-v1';
-export const cloudPrivacyText='Al activar TALVIA IA autorizas que tus consultas ficticias y hasta cuatro intercambios recientes se envíen a GroqCloud, un proveedor externo. No se envían automáticamente tu CV, documentos ni perfil guardado. No incluyas datos personales. Puedes revocar el permiso cuando quieras; se conserva al reiniciar y solo se solicita nuevamente si cambia el aviso o revocas el acceso.';
+export const cloudPrivacyText='Al activar Genia autorizas que tus consultas ficticias y hasta cuatro intercambios recientes se envíen a GroqCloud, un proveedor externo. No se envían automáticamente tu CV, documentos ni perfil guardado. No incluyas datos personales. Puedes revocar el permiso cuando quieras; se conserva al reiniciar y solo se solicita nuevamente si cambia el aviso o revocas el acceso.';
 export function openCloudConsent(db,{clock=Date.now}={}){
  db.exec("CREATE TABLE IF NOT EXISTS cloud_ai_consent(id TEXT PRIMARY KEY,generation TEXT NOT NULL,role TEXT NOT NULL,version TEXT NOT NULL,enabled INTEGER NOT NULL CHECK(enabled IN(0,1)),revision TEXT NOT NULL,changed_at INTEGER NOT NULL); CREATE TRIGGER IF NOT EXISTS talvia_delete_cloud_ai AFTER DELETE ON users BEGIN DELETE FROM cloud_ai_consent WHERE id=OLD.id; END;");
  const pending=new Map();

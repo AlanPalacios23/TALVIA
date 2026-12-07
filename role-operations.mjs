@@ -17,7 +17,7 @@ export function operationAnswer(id,record,text,operations){
  if(role==='admin'&&mfaRequired())return 'Consulta el centro administrativo de la Mini App con tu segundo factor.';
  const c=role==='admin'?operations.admin():operations.companySummary(id,record.generation);
  if(!c)return 'Tu empresa debe estar aprobada para consultar su resumen de reclutamiento.';
- const lines=[role==='admin'?'Resumen global de TALVIA (piloto)':'Resumen de tu empresa (piloto)','Vacantes abiertas: '+c.jobs,'Candidaturas vigentes de vacantes abiertas: '+c.submissions,'Entrevistas futuras confirmadas: '+c.upcoming];
+ const lines=[role==='admin'?'Resumen global de Genia (piloto)':'Resumen de tu empresa (piloto)','Vacantes abiertas: '+c.jobs,'Candidaturas vigentes de vacantes abiertas: '+c.submissions,'Entrevistas futuras confirmadas: '+c.upcoming];
  if(role==='admin')lines.push('Empresas pendientes de revisión: '+c.companies.pending,'Empresas aprobadas: '+c.companies.approved);
  return lines.join('\n')+'\nDatos del backend; no generados por IA. Consulta la Mini App para ver detalles.';
 }
